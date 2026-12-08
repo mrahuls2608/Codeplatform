@@ -40,6 +40,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: No known vulnerabilities
+        run: pnpm audit
+
       - name: Types, lint and formatting
         run: pnpm check
 

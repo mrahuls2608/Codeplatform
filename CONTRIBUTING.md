@@ -20,7 +20,14 @@ Run these in every app you changed:
 pnpm check   # types, lint, formatting
 pnpm test    # unit and API tests
 pnpm build   # production build
+pnpm audit   # must report no known vulnerabilities
 ```
+
+## Dependencies
+
+- Pin exact versions (`pnpm add -E`), and commit the app's `pnpm-lock.yaml`.
+- `pnpm audit` must report **no known vulnerabilities**, including development tools. CI fails otherwise.
+- If a vulnerable package comes in through another package, upgrade that package first. If no fixed release exists, add a pinned override in the app's `pnpm-workspace.yaml` with the advisory ID, and run the app's tests to prove nothing broke.
 
 CI runs the same commands, only for the apps that changed. A failing check blocks merging.
 

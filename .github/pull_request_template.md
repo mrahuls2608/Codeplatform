@@ -21,6 +21,7 @@
 
 - [ ] One feature in this pull request, on a `feature/<short-name>` branch
 - [ ] `pnpm check` and `pnpm test` pass in every app touched
+- [ ] `pnpm audit` reports no known vulnerabilities in every app touched
 - [ ] Permission and hidden-data tests added where the change touches them
 - [ ] No app imports another app's files
 - [ ] API changes: `openapi.json` regenerated, and the web app's types regenerated

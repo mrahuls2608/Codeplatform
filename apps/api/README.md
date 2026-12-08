@@ -29,6 +29,7 @@ Check it: `curl localhost:4000/readyz` → `{"status":"ok","database":"ok"}`. Em
 | `pnpm db:migrate`  | Runs migrations                                                     |
 | `pnpm db:seed`     | Adds local sample data; refuses to run in production                |
 | `pnpm openapi`     | Writes `openapi.json` from the Zod schemas                          |
+| `pnpm audit`       | Must report no known vulnerabilities; CI fails otherwise            |
 
 ## 🗂️ Layout
 
@@ -81,4 +82,4 @@ All settings are listed, with comments, in [`.env.example`](.env.example). A mis
 
 ## 📦 pnpm settings
 
-`pnpm-workspace.yaml` holds pnpm settings for **this app only**, such as which packages may run install scripts. It doesn't link to other apps.
+`pnpm-workspace.yaml` holds pnpm settings for **this app only**: which packages may run install scripts, and pinned security overrides for vulnerable transitive dependencies (each with its advisory ID). It doesn't link to other apps.
