@@ -117,7 +117,7 @@ Run them on a copy of production, never during an event.
 ## 8. Continuous integration
 
 ```text
-pull request: install → check → unit + API → build → browser (Chromium) → judge, if changed
+pull request: per changed app: install → check → unit + API → build → browser (Chromium) → judge, if changed
 main:         same → build images → deploy to staging → smoke test
 nightly:      all browsers → full judge set → dependency and image scans
 release:      manual approval → deploy → smoke test
@@ -125,7 +125,7 @@ release:      manual approval → deploy → smoke test
 
 A failing test blocks merging. A test that fails at random is fixed or removed within two working days.
 
-There's no overall coverage target. `packages/domain` and permission code should have every branch tested.
+There's no overall coverage target. The API's domain functions and permission code should have every branch tested.
 
 ## 9. Ready to release
 

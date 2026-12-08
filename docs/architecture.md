@@ -32,7 +32,7 @@ flowchart LR
 | **Judge worker** | Compiles and runs code in a sandbox. It has no database access. |
 | **Scheduled tasks** | A small process using the same modules as the API |
 
-Web and API share one domain, so there's no cross-origin setup and the session cookie stays simple.
+Web, API and judge are built and deployed separately ([D-19](decisions.md#d-19-separate-apps-no-shared-code)) and talk only over HTTP. The public entry point routes `/api` to the API, so the browser still sees one origin: there's no cross-origin setup and the session cookie stays simple.
 
 ## 2. API structure
 
@@ -58,8 +58,8 @@ Rules that keep it tidy:
 
 1. A module uses another module's service, never its tables or repository.
 2. Routes contain no business rules. Services know nothing about HTTP.
-3. Scoring, ratings, streaks and prices are plain functions in `packages/domain`, with no database or clock inside.
-4. Every input and output has a Zod schema in `packages/contracts`. The web app uses the same types.
+3. Scoring, ratings, streaks and prices are plain functions in `apps/api/src/domain`, with no database or clock inside.
+4. Every input and output has a Zod schema in the API. The API publishes them as an OpenAPI file, and the web app generates its types from it.
 5. Only the database's `now()` decides whether something is in time.
 
 ## 3. Being tested
@@ -151,7 +151,7 @@ flowchart LR
     E[Expected value] --> C
 ```
 
-- `packages/harness` creates the starter code and wrapper from the signature for each language.
+- The harness in `apps/api/src/harness` creates the starter code and wrapper from the signature for each language. The API sends the full program with the job, so the judge needs no harness code.
 - Arguments go in through standard input, in a simple format that C can read without a JSON library: one token per line, list lengths before items, and text as a byte length followed by the bytes.
 - The wrapper prints the returned value after a random marker that is new for each run. Anything printed before it is the user's own output.
 - No marker means the function never returned, so the verdict is `RUNTIME_ERROR`.
@@ -191,7 +191,7 @@ The first match wins: sandbox failure â†’ `JUDGE_ERROR` path, output over 1 MB â
 ## 6. Contests and leaderboards
 
 - The contest page includes the server's time. The browser works out the difference and counts down from it.
-- The leaderboard is calculated from submissions by `packages/domain`, then kept in memory for 5 s. Pages refresh every 10 s.
+- The leaderboard is calculated from submissions by the API's domain functions, then kept in memory for 5 s. Pages refresh every 10 s.
 - A contest is final when it has ended and has no unfinished **Submit** jobs. A rejudge makes it provisional again without any extra state.
 - Ratings are applied by an admin, only for final weekly contests. The event row is locked, so it can't happen twice.
 

@@ -1,11 +1,11 @@
 # Components: CodePlatform
 
-Last updated: 2026-12-08. The planned component library. Shared parts are in `packages/ui`. Parts that know about the product are in `apps/web/src/features`. Values come from [design-system.md](design-system.md).
+Last updated: 2026-12-08. The planned component library. Generic parts are in `apps/web/src/ui`. Parts that know about the product are in `apps/web/src/features`. Values come from [design-system.md](design-system.md).
 
 ## 1. Rules
 
 1. Use a component from here before making a new one.
-2. `packages/ui` components don't fetch data or know about contests or users.
+2. `src/ui` components don't fetch data or know about contests or users.
 3. Components use tokens, so they work in all three styles without extra props.
 4. Radix provides behavior for dialogs, menus, tabs, selects and tooltips. We provide the look.
 5. Native elements come first: a link goes somewhere, a button does something.

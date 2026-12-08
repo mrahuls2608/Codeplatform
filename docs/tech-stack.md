@@ -22,9 +22,8 @@ There is no Redis, message broker or Kubernetes in release 1.
 | --- | --- | --- |
 | Node.js | 24 LTS | Web, API and judge worker |
 | TypeScript | 7.0.2 | Strict mode |
-| pnpm | 12.26.0 | Packages and workspaces |
-| Turborepo | 2.11.14 | Runs builds and tests in the right order |
-| Zod | 4.6.7 | Validation and shared types |
+| pnpm | 12.26.0 | Packages, one lockfile per app |
+| Zod | 4.6.7 | Validation, in each app |
 | ESLint, Prettier | 10.16.0, 3.10.2 | Code checks and formatting |
 
 Check first that the ESLint TypeScript plugin supports TypeScript 7. If it doesn't, use the newest version it supports across the repository.
@@ -42,6 +41,7 @@ Check first that the ESLint TypeScript plugin supports TypeScript 7. If it doesn
 | `codemirror` | 6.0.2 | Code editor, with its C++, Java, Python and JavaScript packages |
 | `react-markdown`, `remark-math`, `rehype-katex` | 10.1.0, 6.0.0, 7.0.1 | Statements and math, with HTML turned off |
 | `lucide-react` | 1.89.0 | Icons |
+| `openapi-typescript` | Latest | Types generated from the API's OpenAPI file |
 
 ## 4. API
 

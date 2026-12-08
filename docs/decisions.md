@@ -26,6 +26,7 @@ Last updated: 2026-12-08.
 | D-16 | Three visual styles, one per area | You decided | Medium |
 | D-17 | Two small servers at the start | Proposed | Low |
 | D-18 | One table for all events and one for all attempts | Proposed | High |
+| D-19 | Web, API and judge are separate apps with no shared code | You decided | Medium |
 
 ## D-01: One app, four areas, no AI
 
@@ -128,6 +129,23 @@ The budget is close to zero, and submitted code must not run beside the database
 ## D-18: Shared tables
 
 Club contests, weekly contests and hiring tests all have questions, people, times and publishing. Keeping them together means one set of rules for limits, locking and payment. Database checks keep the differences safe, such as a club contest never being rated.
+
+## D-19: Separate apps, no shared code
+
+Web, API and judge are hosted and released separately. Each app is a self-contained project in `apps/` with its own `package.json`, lockfile, settings, Dockerfile and CI workflow. There is no `packages/` folder and no root workspace, so changing or deploying one app never needs another app's code.
+
+| Was planned as a shared package | Now |
+| --- | --- |
+| `contracts` | The API owns its Zod schemas and publishes an OpenAPI file. The web app generates its TypeScript types from that file, and CI fails if the generated types are out of date. The judge keeps its own small schemas for the judge endpoints and has contract tests against the same file. |
+| `domain` | Lives in the API. The web app shows values the API has already calculated. |
+| `harness` | Lives in the API. The API builds the full program from the signature and the user's function and sends it with the job; the judge compiles and runs what it receives. |
+| `ui` | Lives in the web app, in `apps/web/src/ui`. |
+
+**Considered:** a pnpm workspace with shared packages. It avoids writing types twice, but ties the three apps' builds, versions and releases together.
+
+**Trade-off:** API types are written once and generated for the web app, so a breaking API change shows up as a type error in the web app's CI rather than in one combined build. The API keeps `/api/v1` stable and adds fields rather than changing them.
+
+**Look again:** if a fourth app needs the same code, or generated types prove hard to keep in step.
 
 ## Adding a decision
 
