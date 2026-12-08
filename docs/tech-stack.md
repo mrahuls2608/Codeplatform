@@ -24,7 +24,7 @@ There is no Redis, message broker or Kubernetes in release 1.
 | TypeScript | 6.0.3 | Strict mode. 7.0 is out, but the ESLint TypeScript plugin supports up to 6.0; move when it does. |
 | pnpm | 12.26.0 | Packages, one lockfile per app |
 | Zod | 4.6.7 | Validation, in each app |
-| ESLint, Prettier | 10.16.0, 3.10.2 | Code checks and formatting |
+| ESLint, Prettier | 10.16.0 (web: 9.39.5), 3.10.2 | Code checks and formatting. The web app stays on ESLint 9 until the Next.js ESLint plugins support 10. |
 
 Checked in phase 0: `typescript-eslint` 8.75 supports TypeScript below 6.1, so every app uses 6.0.3.
 
@@ -41,7 +41,8 @@ Checked in phase 0: `typescript-eslint` 8.75 supports TypeScript below 6.1, so e
 | `codemirror` | 6.0.2 | Code editor, with its C++, Java, Python and JavaScript packages |
 | `react-markdown`, `remark-math`, `rehype-katex` | 10.1.0, 6.0.0, 7.0.1 | Statements and math, with HTML turned off |
 | `lucide-react` | 1.89.0 | Icons |
-| `openapi-typescript` | Latest | Types generated from the API's OpenAPI file |
+| `openapi-typescript` | 7.13.0 | Types generated from the API's OpenAPI file. Declares TypeScript 5 as a peer; it only generates code and works with 6.0. |
+| `@fontsource/ibm-plex-sans`, `-mono`, `archivo` | 5.3.x | Fonts hosted with the app |
 
 ## 4. API
 
