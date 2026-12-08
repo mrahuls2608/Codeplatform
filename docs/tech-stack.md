@@ -21,12 +21,12 @@ There is no Redis, message broker or Kubernetes in release 1.
 | Tool | Version | Use |
 | --- | --- | --- |
 | Node.js | 24 LTS | Web, API and judge worker |
-| TypeScript | 7.0.2 | Strict mode |
+| TypeScript | 6.0.3 | Strict mode. 7.0 is out, but the ESLint TypeScript plugin supports up to 6.0; move when it does. |
 | pnpm | 12.26.0 | Packages, one lockfile per app |
 | Zod | 4.6.7 | Validation, in each app |
 | ESLint, Prettier | 10.16.0, 3.10.2 | Code checks and formatting |
 
-Check first that the ESLint TypeScript plugin supports TypeScript 7. If it doesn't, use the newest version it supports across the repository.
+Checked in phase 0: `typescript-eslint` 8.75 supports TypeScript below 6.1, so every app uses 6.0.3.
 
 ## 3. Web
 

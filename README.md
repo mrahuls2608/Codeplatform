@@ -45,7 +45,13 @@ TypeScript, Next.js, Express and PostgreSQL, with our own code judge on a separa
 
 ## Getting started
 
-There is no code yet. Start with phase 0 in [implementation-plan.md](docs/implementation-plan.md). When it's finished, this section should explain how to run each app with `pnpm bootstrap` and `pnpm dev` in its own folder.
+Each app runs on its own. Inside its folder, run `pnpm bootstrap` once, then `pnpm dev`.
+
+| App | Status | Guide |
+| --- | --- | --- |
+| ⚙️ API | Foundation ready | [apps/api/README.md](apps/api/README.md) |
+| 🌐 Web | Next | — |
+| 🧪 Judge | Planned | — |
 
 ## Contributing
 
