@@ -1,0 +1,59 @@
+# CodePlatform
+
+A web app to practice coding questions, take timed mock tests and compete in contests. Clubs run contests on it, and companies run hiring tests.
+
+**Status:** planned, not built. "CodePlatform" is a working name. Last updated 2026-12-08.
+
+## What release 1 includes
+
+| Area | In short |
+| --- | --- |
+| Global questions | Complete-a-function questions in six languages, with hints, solutions and streaks |
+| Mock tests | Timed, with coding and MCQ questions and a report |
+| Contests | Two scoring formats and a live leaderboard |
+| Weekly contests | Run by admins; the only contests that change ratings |
+| Hiring tests | MCQ and coding, private invites, candidate reports |
+| Chat | A room per question and one common room per contest |
+| Question requests | Users propose, reviewers approve |
+| Billing | 3 free events per organization, up to 3 questions and 30 people each; then pay per event |
+
+AI features, study plans and live interviews aren't in release 1.
+
+## Documents
+
+| Read this | To learn |
+| --- | --- |
+| [prd.md](prd.md) | What to build, the rules and the open questions. **Start here.** |
+| [user-flows.md](user-flows.md) | How people move through it, step by step |
+| [acceptance-criteria.md](acceptance-criteria.md) | How to tell that each requirement works |
+| [decisions.md](decisions.md) | What was chosen, by whom and why |
+| [architecture.md](architecture.md) | How the parts work together |
+| [tech-stack.md](tech-stack.md) | Tools, versions and settings |
+| [project-structure.md](project-structure.md) | Where code goes |
+| [data-model.md](data-model.md) | Tables and database rules |
+| [api-spec.md](api-spec.md) | Endpoints and errors |
+| [security.md](security.md) | Threats and protections |
+| [design-system.md](design-system.md) | Colors, type and spacing |
+| [ui-guidelines.md](ui-guidelines.md) | Screens, wording and behavior |
+| [components.md](components.md) | Interface parts |
+| [testing.md](testing.md) | What to test and when |
+| [implementation-plan.md](implementation-plan.md) | What to build first |
+
+## Technology
+
+TypeScript, Next.js, Express and PostgreSQL, with our own code judge on a separate server. See [tech-stack.md](tech-stack.md).
+
+## Getting started
+
+There is no code yet. Start with phase 0 in [implementation-plan.md](implementation-plan.md). When it's finished, this section should explain how to run the project with `pnpm bootstrap` and `pnpm dev`.
+
+## Keeping documents correct
+
+- Each fact has one home. Rules are in the PRD, tables in the data model, endpoints in the API specification and colors in the design system. Other documents link to them.
+- If documents disagree, the PRD wins. Fix the other one.
+- Change documents in the same pull request as the behavior.
+- Keep requirement IDs. Don't reuse the ID of a removed requirement.
+
+## Still to decide
+
+See [section 9 of the PRD](prd.md#9-open-questions). The most important are the name, the prices, and legal and tax advice before taking payments or testing real candidates.

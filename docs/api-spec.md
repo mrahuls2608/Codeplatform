@@ -1,0 +1,336 @@
+# API Specification: CodePlatform
+
+Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file is generated from the Zod schemas in `packages/contracts`; this document is the design those schemas follow.
+
+## 1. Conventions
+
+| Topic | Rule |
+| --- | --- |
+| Format | JSON in and out, `camelCase`. File uploads use `multipart/form-data`. |
+| Sign-in | `__Host-session` cookie |
+| Writes | `Origin` must match the site. Unknown fields are refused. |
+| Success | The resource itself, for example `{ "id": "…", "title": "…" }` |
+| Lists | `{ "items": [], "nextCursor": "…" }`, with `?limit=` (default 20, at most 100) and `?cursor=` |
+| Times | ISO 8601 in UTC |
+| Money | Whole paise, such as `amountPaise: 49900` |
+| Hidden things | 404 instead of 403 when the caller shouldn't know it exists |
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Check the highlighted fields.",
+    "fields": { "title": "Enter a title." },
+    "requestId": "req_8f2c"
+  }
+}
+```
+
+**Who can call it**
+
+| Word | Meaning |
+| --- | --- |
+| Public | Anyone |
+| User | Signed in |
+| Verified | Signed in with a verified email |
+| Contest | Owner of the contest account |
+| Company edit | Owner or Recruiter of the company account |
+| Company view | Company edit, or Viewer |
+| Reviewer, Admin | Platform roles. Admins can do everything a reviewer can. |
+
+## 2. Sign-in and personal account
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `POST /auth/register` | Public | `{ username, email, password }` → user, and signs in |
+| `POST /auth/login` | Public | `{ email, password }` → user |
+| `POST /auth/logout` | User | Ends the session |
+| `GET /auth/oauth/:provider` | Public | Starts Google or GitHub sign-in, with `?returnTo=` |
+| `GET /auth/oauth/:provider/callback` | Public | Finishes it |
+| `POST /auth/oauth/complete` | Public | `{ username }` for a first sign-in |
+| `GET /auth/me` | User | User, emails, role and workspaces |
+| `POST /auth/emails` | User | Adds an email and sends a link |
+| `POST /auth/emails/verify` | Public | `{ token }` |
+| `POST /auth/emails/resend` | User | `{ email }` |
+| `POST /auth/password/forgot` | Public | `{ email }` → always 202 |
+| `POST /auth/password/reset` | Public | `{ token, password }` |
+| `PATCH /users/me` | User | Username, time zone, primary email |
+| `DELETE /users/me` | User | Needs the password or a recent provider sign-in |
+| `GET /users/:username` | Public | Public profile |
+
+## 3. Contest and company accounts
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `POST /workspaces` | Verified | `{ type, name, website?, email }` → `ACTIVE` or `PENDING` workspace |
+| `GET /workspaces/:id` | Contest, Company view | Details, allowance and role |
+| `PATCH /workspaces/:id` | Owner | Name and website |
+| `POST /workspaces/:id/close` | Owner | Closes it; refused with upcoming or running events |
+| `GET /workspaces/:id/members` | Company view | Team and pending invites |
+| `POST /workspaces/:id/members` | Company owner | `{ email, role }` |
+| `PATCH /workspaces/:id/members/:userId` | Company owner | `{ role }` |
+| `DELETE /workspaces/:id/members/:userId` | Company owner | Removes access |
+| `POST /member-invites/accept` | Verified | `{ token }` |
+| `POST /workspaces/:id/transfer` | Owner | `{ toEmail }` → open transfer |
+| `DELETE /workspaces/:id/transfer` | Owner | Cancels it |
+| `POST /transfers/confirm` | Public | `{ token }` from the registered owner's email |
+| `POST /transfers/object` | Public | `{ token }` when an admin started it |
+| `POST /transfers/accept` | Verified | `{ token }` from the new owner's email |
+
+## 4. Global questions
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /questions` | Public | `?q=&difficulty=&topic=&solved=`; published coding questions |
+| `GET /questions/:slug` | Public | Statement, signature, samples, limits, starter code |
+| `GET /questions/:slug/hints/:number` | User | One hint |
+| `GET /questions/:slug/solution` | User | Written solution |
+| `GET /topics` | Public | Topics with counts |
+
+```json
+{
+  "id": "0198…",
+  "slug": "two-sum-closest",
+  "title": "Two Sum Closest",
+  "difficulty": "EASY",
+  "topics": ["arrays", "two-pointers"],
+  "statement": "Markdown text",
+  "signature": {
+    "name": "twoSumClosest",
+    "params": [{ "name": "nums", "type": "int[]" }, { "name": "target", "type": "int" }],
+    "returns": "int"
+  },
+  "samples": [{ "args": [[1, 4, 7], 6], "expected": 5, "explanation": null }],
+  "starterCode": { "PYTHON": "def twoSumClosest(nums, target):\n    pass\n" },
+  "timeLimitMs": 2000,
+  "memoryLimitMb": 256,
+  "hintCount": 2,
+  "hasSolution": true,
+  "solved": false
+}
+```
+
+## 5. Submissions
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `POST /submissions` | User | Needs an `Idempotency-Key` header with a UUID |
+| `GET /submissions` | User | Own only. `?questionId=&attemptId=&mode=` |
+| `GET /submissions/:id` | User | Own only, with code and results |
+
+```json
+{
+  "questionId": "0198…",
+  "attemptId": null,
+  "reference": false,
+  "mode": "SUBMIT",
+  "language": "PYTHON",
+  "code": "def twoSumClosest(nums, target): ..."
+}
+```
+
+The server works out the purpose. No attempt means practice, and the question must be published. With an attempt, the question must belong to it and the time must be open. `reference: true` needs edit access to the question.
+
+A new submission returns 201. The same key and body returns 200 with the first one. The same key with a different body returns 409.
+
+```json
+{
+  "id": "0198…",
+  "status": "DONE",
+  "verdict": "WRONG_ANSWER",
+  "testsPassed": 6,
+  "testsTotal": 12,
+  "timeMs": 41,
+  "memoryKb": 11240,
+  "compileOutput": null,
+  "receivedAt": "2026-12-11T12:42:00Z",
+  "tests": [
+    { "position": 1, "isSample": true, "verdict": "ACCEPTED", "timeMs": 38,
+      "args": [[1, 4, 7], 6], "expected": 5, "returned": 5, "printed": "", "errorText": null },
+    { "position": 7, "isSample": false, "verdict": "WRONG_ANSWER", "timeMs": 41 }
+  ]
+}
+```
+
+Hidden tests have only those four fields. While it runs, `testsPassed` shows progress.
+
+## 6. Mock tests and attempts
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `POST /mock-tests/check` | User | Same body as below → how many questions match |
+| `POST /mock-tests` | User | `{ minutes, codingCount, mcqCount, difficulty, topics }` → attempt |
+| `GET /mock-tests` | User | Own history with scores |
+| `GET /attempts/:id` | Attempt owner | Questions, saved answers, deadline and server time |
+| `PUT /attempts/:id/answers/:questionId` | Attempt owner | `{ chosen: [2] }` |
+| `POST /attempts/:id/activity` | Attempt owner | Time per question; tab and paste signals in a hiring test |
+| `POST /attempts/:id/finish` | Attempt owner | Ends it |
+| `GET /attempts/:id/report` | Attempt owner | Mock tests only, after the end |
+| `PATCH /attempts/:id/notes` | Attempt owner | Mock tests only |
+
+MCQ questions never include `isCorrect` or an explanation, except in a finished mock test's report.
+
+## 7. Contests for participants
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /contests` | Public | `?phase=UPCOMING\|RUNNING\|ENDED&kind=CLUB\|WEEKLY` |
+| `GET /contests/:slug` | Public | Details, scoring, places left, `serverTime`, own registration |
+| `POST /contests/:slug/registration` | User | Registers and returns the attempt; repeating it changes nothing |
+| `DELETE /contests/:slug/registration` | User | Before the start only |
+| `GET /contests/:slug/questions` | Registered | After the start |
+| `GET /contests/:slug/questions/:position` | Registered | After the start |
+| `GET /contests/:slug/leaderboard` | Public | After the start |
+
+```json
+{
+  "state": "PROVISIONAL",
+  "pending": 4,
+  "scoring": "PENALTY",
+  "items": [
+    { "rank": 1, "username": "priya", "solved": 2, "points": null, "penalty": 75, "lastSolvedSeconds": null,
+      "questions": [{ "position": 1, "solvedSeconds": 900, "wrongAttempts": 0 }] }
+  ],
+  "nextCursor": null
+}
+```
+
+## 8. Running contests and hiring tests
+
+`:wid` is the workspace ID. Club contests and hiring tests share these endpoints; the workspace type decides which one is created. Writes need Contest or Company edit.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /workspaces/:wid/events` | Lists its events |
+| `POST /workspaces/:wid/events` | Creates a draft |
+| `GET /workspaces/:wid/events/:id` | Full event and publish checklist |
+| `PATCH /workspaces/:wid/events/:id` | Edits it, within the locking rules |
+| `DELETE /workspaces/:wid/events/:id` | Deletes a draft |
+| `PUT /workspaces/:wid/events/:id/questions` | `[{ questionId, points }]` in order |
+| `GET /workspaces/:wid/events/:id/quote` | Price, line by line |
+| `POST /workspaces/:wid/events/:id/publish` | Publishes a free event, or returns 402 with the quote |
+| `POST /workspaces/:wid/events/:id/extend` | `{ endsAt }`, later only |
+| `POST /workspaces/:wid/events/:id/cancel` | Before the start, or before any candidate begins |
+| `GET /workspaces/:wid/events/:id/results` | Contest standings or candidate list |
+| `GET /workspaces/:wid/events/:id/results.csv` | Same data as CSV |
+
+**Hiring tests only**
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `POST /workspaces/:wid/events/:id/invites` | Company edit | `{ emails: [] }` |
+| `POST /workspaces/:wid/events/:id/invites/check` | Company edit | Checks a CSV without sending |
+| `DELETE /workspaces/:wid/events/:id/invites/:inviteId` | Company edit | Frees the place if unused |
+| `GET /workspaces/:wid/events/:id/candidates/:attemptId` | Company view | Full candidate report |
+| `DELETE /workspaces/:wid/events/:id/candidates/:attemptId` | Company owner | Deletes the candidate's data |
+| `GET /hiring-invites/:token` | User | Company, title, length and rules, if the email matches |
+| `POST /hiring-invites/:token/start` | User | `{ consent: true }` → attempt |
+
+## 9. Writing questions
+
+These work for a user's own proposals, a workspace's questions and, for admins, platform questions.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /authoring/questions` | `?workspaceId=&status=` |
+| `POST /authoring/questions` | `{ type, title, workspaceId? }` |
+| `GET /authoring/questions/:id` | Everything, including tests and correct options |
+| `PATCH /authoring/questions/:id` | Edits it |
+| `DELETE /authoring/questions/:id` | Drafts, or private questions never used in a published event |
+| `PUT /authoring/questions/:id/options` | MCQ options |
+| `POST /authoring/questions/:id/tests` | Adds a test |
+| `PATCH /authoring/questions/:id/tests/:testId` | Edits a test |
+| `DELETE /authoring/questions/:id/tests/:testId` | Removes a test |
+| `POST /authoring/questions/:id/tests/import` | ZIP of `01.in.json` and `01.out.json` pairs; `?dryRun=true` checks only |
+| `POST /authoring/questions/:id/propose` | Sends for review. A workspace question is copied first. |
+
+## 10. Chat
+
+`:room` is `question-<id>` or `contest-<id>`.
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /chat/:room/messages` | User with access | Newest first; `?after=` for missed messages |
+| `GET /chat/:room/stream` | User with access | Server-Sent Events: `message`, `deleted`, `closed` |
+| `POST /chat/:room/messages` | Verified, with access | `{ body, announcement? }` |
+| `DELETE /chat/messages/:id` | Author, Admin, or Contest in its own room | Deletes it |
+| `POST /chat/messages/:id/report` | User with access | `{ reason }` |
+
+## 11. Rankings
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /rankings` | Public | Global ranking by rating |
+| `GET /users/:username/ratings` | Public | Rating history |
+
+## 12. Billing
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `POST /workspaces/:wid/events/:id/orders` | Owner | `{ kind, maxPeople }` → Razorpay order details |
+| `GET /workspaces/:wid/orders` | Owner | Payments and receipts |
+| `GET /workspaces/:wid/orders/:orderId` | Owner | Status, for polling |
+| `DELETE /workspaces/:wid/orders/:orderId` | Owner | Cancels an unpaid order |
+| `POST /webhooks/razorpay` | Razorpay | Checked by signature on the raw body |
+
+## 13. Reviewers and admins
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /review/questions` | Reviewer | Questions waiting |
+| `GET /review/questions/:id` | Reviewer | Full question and past reviews |
+| `POST /review/questions/:id/decision` | Reviewer | `{ decision, comment }` |
+| `POST /admin/questions/:id/publish` | Admin | Publishes a platform question |
+| `POST /admin/questions/:id/archive` | Admin | Archives it |
+| `POST /admin/questions/:id/rejudge` | Admin | `{ reason }` for all its submissions |
+| `POST /admin/submissions/:id/rejudge` | Admin | `{ reason }` |
+| `GET /admin/weekly-contests` | Admin | Same event shapes as section 8 |
+| `POST /admin/weekly-contests` | Admin | Creates one |
+| `PATCH /admin/weekly-contests/:id` | Admin | Edits it |
+| `PUT /admin/weekly-contests/:id/questions` | Admin | Sets its questions |
+| `POST /admin/weekly-contests/:id/publish` | Admin | Opens registration |
+| `POST /admin/weekly-contests/:id/extend` | Admin | Later end only |
+| `POST /admin/weekly-contests/:id/cancel` | Admin | Before the start |
+| `POST /admin/weekly-contests/:id/apply-ratings` | Admin | Once, when final |
+| `GET /admin/users` | Admin | Search |
+| `PATCH /admin/users/:id` | Admin | `{ role?, banned?, mutedUntil?, reason }` |
+| `GET /admin/workspaces` | Admin | `?status=PENDING` |
+| `PATCH /admin/workspaces/:id` | Admin | `{ status?, domainException?, reason }` |
+| `GET /admin/transfers` | Admin | Transfers waiting |
+| `POST /admin/transfers` | Admin | Starts one for a lost email; `{ workspaceId, toEmail, reason }` |
+| `POST /admin/transfers/:id/decision` | Admin | `{ approve, reason }` |
+| `GET /admin/chat-reports` | Admin | Open reports |
+| `POST /admin/chat-reports/:id/resolve` | Admin | `{ deleteMessage, muteUntil?, reason }` |
+| `GET /admin/prices` | Admin | Current prices |
+| `PUT /admin/prices/:workspaceType` | Admin | Sets prices |
+| `GET /admin/system` | Admin | Judges, queue, errors, backup switch |
+| `PATCH /admin/system` | Admin | Turns a judge or the hosted backup on or off |
+| `GET /admin/audit-log` | Admin | Search |
+
+## 14. Judge endpoints
+
+Reachable only from the judge's private network, with a token for each judge. Caddy doesn't route them.
+
+| Method and path | What it does |
+| --- | --- |
+| `POST /internal/judge/claim` | A job, or 204 |
+| `GET /internal/judge/questions/:id/tests` | Tests for `?revision=` |
+| `POST /internal/judge/jobs/:submissionId/heartbeat` | Extends the lease and saves progress |
+| `POST /internal/judge/jobs/:submissionId/release` | Gives the job back after a sandbox failure |
+| `POST /internal/judge/jobs/:submissionId/result` | Saves the result |
+
+The last three need the lease token. An old token gets 409.
+
+## 15. Error codes
+
+| Status | Codes |
+| --- | --- |
+| 400 | `VALIDATION_FAILED`, `BAD_IMPORT`, `BAD_TOKEN` |
+| 401 | `NOT_SIGNED_IN`, `WRONG_CREDENTIALS` |
+| 402 | `PAYMENT_REQUIRED` |
+| 403 | `EMAIL_NOT_VERIFIED`, `NOT_ALLOWED`, `NOT_REGISTERED`, `CANNOT_COMPETE`, `BEING_TESTED`, `MUTED`, `CHAT_CLOSED`, `BAD_ORIGIN` |
+| 404 | `NOT_FOUND` |
+| 409 | `USERNAME_TAKEN`, `EMAIL_TAKEN`, `ORGANIZATION_REGISTERED`, `WORK_EMAIL_REQUIRED`, `OWNS_WORKSPACE`, `TRANSFER_OPEN`, `NOT_READY_TO_PUBLISH`, `EVENT_LOCKED`, `EVENT_FULL`, `EVENT_NOT_STARTED`, `EVENT_ENDED`, `ATTEMPT_FINISHED`, `NOT_ENOUGH_QUESTIONS`, `ALREADY_DECIDED`, `PAID_EVENTS_OFF`, `IDEMPOTENCY_CONFLICT`, `LEASE_LOST` |
+| 413 | `TOO_LARGE` |
+| 429 | `TOO_MANY_REQUESTS`, with a `Retry-After` header |
+| 500 | `INTERNAL`, with the request ID and no other detail |
