@@ -65,7 +65,7 @@ Ratings and scoring also get property tests. For example, changing the order of 
 
 ## 4. Judge tests
 
-`tests/judge-programs` has small programs, each with its expected verdict.
+`apps/judge/tests/programs` has small programs, each with its expected verdict.
 
 | Group | Programs, in every language where possible |
 | --- | --- |

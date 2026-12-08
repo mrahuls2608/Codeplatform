@@ -146,7 +146,8 @@ Folders in brackets don't appear in the URL. They choose one of the three visual
 
 ```text
 apps/judge/src/
-├── main.ts                  Claims jobs while slots are free
+├── main.ts                  Settings, logs and signals; starts the worker
+├── worker.ts                One claim-and-run loop per slot, with back-off
 ├── api-client.ts            Judge endpoints, with its own Zod schemas
 ├── run-submission.ts        Compile, run tests, decide the verdict
 ├── test-cache.ts            Keeps tests by question and revision
@@ -205,4 +206,4 @@ Extra commands:
 | `web` | `pnpm test:e2e` | Playwright |
 | `judge` | `pnpm test:programs` | Reference programs; needs Linux or the judge container |
 
-These are the commands to build in phase 0. They don't exist yet.
+All three apps have these commands. `pnpm test:programs` finds no programs until phase 1 adds the sandbox.
