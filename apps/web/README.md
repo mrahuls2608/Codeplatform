@@ -45,6 +45,22 @@ flowchart LR
 - **Contrast is tested:** `tokens.test.ts` checks every pair in the design system against WCAG limits, straight from the CSS.
 - **Fonts** (IBM Plex Sans and Mono, Archivo) are hosted with the app; only the documented weights are loaded.
 
+## 🧩 Components
+
+Phase 0 components live in [`src/ui`](src/ui). Open **/design/components** to see every state.
+
+| Component             | Built on             | Keyboard                                                                         |
+| --------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| `Button`              | `<button>`           | Enter and Space; `loading` keeps the width, sets `aria-busy`, ignores clicks     |
+| `Field` + `TextInput` | `<label>`, `<input>` | Label, hint and error connected with `aria-describedby`; `aria-invalid` on error |
+| `Badge`, `Notice`     | Plain elements       | Always text as well as color; Notice has at most one action                      |
+| `Dialog`              | Radix Dialog         | Focus moves in, stays in, Esc closes, focus returns; full screen on phones       |
+| `Menu`                | Radix Dropdown Menu  | Enter, Space or arrows open it; arrows move; Enter chooses; Esc closes           |
+| `Tabs`                | Radix Tabs           | Arrow keys, Home and End                                                         |
+| `Toast`               | Radix Toast          | `useToast()`; F8 reaches the newest toast and its Undo                           |
+
+Each one has keyboard tests in `tests/e2e/components.spec.ts`, and axe checks the gallery and an open dialog in light and dark.
+
 ## 🔌 Calling the API
 
 ```ts
@@ -84,7 +100,7 @@ src/
 │   └── not-found.tsx
 ├── features/            One folder per area (design-preview today)
 ├── lib/                 API client, generated api-types.ts
-├── ui/                  tokens.css, theme switcher; components arrive next
+├── ui/                  tokens.css, theme switcher and the shared components
 ├── styles/globals.css   Tailwind, tokens, focus ring, reduced motion
 ├── env.ts               Settings checked with Zod
 └── proxy.ts             CSP nonce per request
