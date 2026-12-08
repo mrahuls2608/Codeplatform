@@ -90,11 +90,12 @@ export function TypeScale() {
   );
 }
 
-export function StyleLinks({ current }: { current: 'site' | 'arena' | 'code' }) {
+export function StyleLinks({ current }: { current: 'site' | 'arena' | 'code' | 'components' }) {
   const links = [
     { style: 'site', href: '/design', label: 'Site' },
     { style: 'arena', href: '/design/arena', label: 'Arena' },
     { style: 'code', href: '/design/code', label: 'Code' },
+    { style: 'components', href: '/design/components', label: 'Components' },
   ] as const;
   return (
     <nav aria-label="Styles">

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { StatusSamples, StyleLinks, Swatches } from '@/features/design-preview/design-preview';
 import { requireDesignPages } from '@/lib/design-pages';
+import { Badge } from '@/ui/badge';
+import { Button } from '@/ui/button';
 
 export const metadata: Metadata = { title: 'Design: Code' };
 
@@ -29,6 +31,13 @@ export default function CodeDesignPage() {
         <section aria-label="Result" className="flex flex-col gap-3 bg-sunken p-4">
           <h2 className="font-semibold">Result</h2>
           <StatusSamples />
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="success">Accepted</Badge>
+            <Badge tone="danger">Wrong answer</Badge>
+            <span className="flex-1" />
+            <Button>Run</Button>
+            <Button variant="primary">Submit</Button>
+          </div>
         </section>
       </div>
     </div>
