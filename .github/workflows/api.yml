@@ -1,0 +1,89 @@
+name: API
+
+on:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/api.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/api.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/api
+
+jobs:
+  verify:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Types, lint and formatting
+        run: pnpm check
+
+      - name: Migrations match the schema
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain src/db/migrations)" ]; then
+            echo "::error::The Drizzle schema changed without a migration. Run 'pnpm db:generate' and commit the result."
+            git status --porcelain src/db/migrations
+            exit 1
+          fi
+
+      - name: Unit and API tests (real PostgreSQL)
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: verify
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -f deploy/Dockerfile -t codeplatform-api:ci .
+
+      - name: Smoke test against PostgreSQL
+        run: |
+          docker network create smoke
+          docker run -d --name db --network smoke \
+            -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci \
+            --health-cmd 'pg_isready -U ci' --health-interval 2s postgres:18-alpine
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' db)" = healthy ]; do sleep 1; done
+
+          env_args="-e APP_URL=http://localhost:3000 -e DATABASE_URL=postgres://ci:ci@db:5432/ci"
+          docker run --rm --network smoke $env_args codeplatform-api:ci node dist/db/migrate.js
+          docker run -d --name api --network smoke -p 4000:4000 $env_args codeplatform-api:ci
+
+          for i in $(seq 1 30); do
+            curl -fsS localhost:4000/readyz && exit 0
+            sleep 1
+          done
+          docker logs api
+          exit 1

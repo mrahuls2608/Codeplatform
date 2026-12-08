@@ -33,6 +33,7 @@ apps/<app>/
 ├── .env.example             Every setting the app reads
 ├── package.json             Its own dependencies and commands
 ├── pnpm-lock.yaml           Its own lockfile
+├── pnpm-workspace.yaml      pnpm settings for this app only, such as allowed install scripts
 ├── tsconfig.json
 ├── eslint.config.js
 └── README.md                How to run, test and deploy this app
