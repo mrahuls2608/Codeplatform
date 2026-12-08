@@ -10,6 +10,7 @@ minimumReleaseAgeExclude:
   - '@typescript-eslint/utils@8.75.0'
   - '@typescript-eslint/visitor-keys@8.75.0'
   - typescript-eslint@8.75.0
+  - minimatch@11.0.11
 
 # Packages allowed to run install scripts. Everything else is blocked.
 allowBuilds:
@@ -17,3 +18,13 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+
+# Security overrides for vulnerable transitive dev dependencies (pnpm audit).
+# Remove each one once the package that pulls it in ships a fixed version.
+overrides:
+  # drizzle-kit > @esbuild-kit/core-utils pins esbuild ~0.18 (GHSA-67mh-4wv8-2f99).
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+  # testcontainers > archiver > archiver-utils pins glob 10 (GHSA-c6wh-w8c3-cv3g and others).
+  'archiver-utils>glob': 15.0.2
+  # glob and readdir-glob pull minimatch below 11.0.8 (GHSA-c859-jr93-m5j4 and others).
+  minimatch: 11.0.11
