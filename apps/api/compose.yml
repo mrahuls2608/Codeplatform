@@ -1,0 +1,29 @@
+# Local services for the API. Start with `pnpm bootstrap`, or `docker compose up -d --wait`.
+name: codeplatform-api
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: codeplatform
+      POSTGRES_PASSWORD: codeplatform
+      POSTGRES_DB: codeplatform
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U codeplatform -d codeplatform']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Catches every email the API sends. Inbox: http://localhost:8025
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
+volumes:
+  postgres-data:
