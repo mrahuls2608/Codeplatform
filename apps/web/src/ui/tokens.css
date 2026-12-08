@@ -1,0 +1,195 @@
+/*
+ * Design tokens: docs/design-system.md is the source of every value.
+ * Components use token names only, never a hex value.
+ *
+ * Which colors apply:
+ *   - :root is light, and follows a dark device until the user chooses;
+ *   - [data-theme] on <html> is the user's choice, set before first paint;
+ *   - [data-style='code'] is always dark, whatever the theme.
+ *
+ * The dark values appear twice (for the device setting and for the explicit
+ * choice). tokens.test.ts fails if the two copies ever differ.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Site surfaces and text */
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --sunken: #eceff3;
+  --line: #d5dae1;
+  --control: #7a8594;
+  --text: #17202b;
+  --muted: #51606f;
+  --accent: #1b5cb8;
+  --on-accent: #ffffff;
+
+  /* Status: text / background */
+  --success: #17693a;
+  --success-bg: #e1f3e7;
+  --warning: #85500a;
+  --warning-bg: #fcf0d9;
+  --danger: #b3261e;
+  --danger-bg: #fce8e6;
+  --info: #1b5cb8;
+  --info-bg: #e4eefb;
+
+  /* Arena header band: the same in both themes */
+  --band: #14213a;
+  --on-band: #ffffff;
+  --on-band-muted: #b9c6dc;
+  --spark: #ffd23f;
+  --on-spark: #14213a;
+
+  /* Type */
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+
+  /* Shape */
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --shadow-float: 0 8px 24px rgb(16 21 27 / 0.18);
+
+  /* Motion */
+  --duration-quick: 120ms;
+  --duration-overlay: 180ms;
+
+  /* Sizes */
+  --control-height: 40px;
+}
+
+[data-theme='dark'],
+[data-style='code'] {
+  color-scheme: dark;
+
+  /* Site surfaces and text */
+  --bg: #10151b;
+  --surface: #182029;
+  --sunken: #222c37;
+  --line: #33404d;
+  --control: #748496;
+  --text: #e7ecf1;
+  --muted: #a3b0bd;
+  --accent: #8ab8ff;
+  --on-accent: #0d1a2b;
+
+  /* Status: text / background */
+  --success: #7bd69a;
+  --success-bg: #173425;
+  --warning: #f0bf6a;
+  --warning-bg: #3a2c14;
+  --danger: #ff9e96;
+  --danger-bg: #43201f;
+  --info: #8ab8ff;
+  --info-bg: #1b304b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    /* Site surfaces and text */
+    --bg: #10151b;
+    --surface: #182029;
+    --sunken: #222c37;
+    --line: #33404d;
+    --control: #748496;
+    --text: #e7ecf1;
+    --muted: #a3b0bd;
+    --accent: #8ab8ff;
+    --on-accent: #0d1a2b;
+
+    /* Status: text / background */
+    --success: #7bd69a;
+    --success-bg: #173425;
+    --warning: #f0bf6a;
+    --warning-bg: #3a2c14;
+    --danger: #ff9e96;
+    --danger-bg: #43201f;
+    --info: #8ab8ff;
+    --info-bg: #1b304b;
+  }
+}
+
+/* Code: always dark (above), with its own deeper surfaces. */
+[data-style='code'] {
+  --bg: #0e1318;
+  --surface: #151c23;
+  --sunken: #1e2730;
+  --control-height: 32px;
+}
+
+[data-style='arena'] {
+  --font-heading: 'Archivo', var(--font-sans);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+
+  --color-band: var(--band);
+  --color-on-band: var(--on-band);
+  --color-on-band-muted: var(--on-band-muted);
+  --color-spark: var(--spark);
+  --color-on-spark: var(--on-spark);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-heading: var(--font-heading);
+
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --shadow-float: var(--shadow-float);
+}
+
+@theme {
+  /* Spacing: space-1 = 4px ... space-12 = 48px */
+  --spacing: 4px;
+
+  /* Type scale: size / line height */
+  --text-display: 40px;
+  --text-display--line-height: 44px;
+  --text-display-phone: 32px;
+  --text-display-phone--line-height: 36px;
+  --text-title: 28px;
+  --text-title--line-height: 36px;
+  --text-heading: 20px;
+  --text-heading--line-height: 28px;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-compact: 14px;
+  --text-compact--line-height: 20px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-code: 14px;
+  --text-code--line-height: 21px;
+
+  /* Breakpoints */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 900px;
+  --breakpoint-lg: 1200px;
+
+  /* Page widths */
+  --container-page: 1200px;
+  --container-form: 640px;
+  --container-prose: 70ch;
+}

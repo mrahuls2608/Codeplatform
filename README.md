@@ -50,8 +50,8 @@ Each app runs on its own. Inside its folder, run `pnpm bootstrap` once, then `pn
 | App | Status | Guide |
 | --- | --- | --- |
 | ⚙️ API | Foundation ready | [apps/api/README.md](apps/api/README.md) |
-| 🌐 Web | Next | — |
-| 🧪 Judge | Planned | — |
+| 🌐 Web | Foundation ready | [apps/web/README.md](apps/web/README.md) |
+| 🧪 Judge | Next | — |
 
 ## Contributing
 

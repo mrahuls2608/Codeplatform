@@ -155,7 +155,7 @@ Surfaces on the page are separated by color, space or a line, not by shadow. The
 
 ## 8. In code
 
-Tokens are CSS variables in `apps/web/src/ui/tokens.css` and are connected to Tailwind with `@theme inline`.
+Tokens are CSS variables in `apps/web/src/ui/tokens.css` and are connected to Tailwind with `@theme inline`. Light and dark are separate blocks rather than `light-dark()`, because Tailwind's CSS compiler rewrites `light-dark()` in a way that resolves on `<html>`, which would break the always-dark Code style. A test checks that the two copies of the dark values match.
 
 ```css
 :root,

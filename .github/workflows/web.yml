@@ -1,0 +1,95 @@
+name: Web
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/api/openapi.json'
+      - '.github/workflows/web.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/api/openapi.json'
+      - '.github/workflows/web.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/web
+
+jobs:
+  verify:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: No known vulnerabilities
+        run: pnpm audit
+
+      - name: Types, lint and formatting
+        run: pnpm check
+
+      - name: API types match the API's openapi.json
+        run: |
+          pnpm api-types
+          if ! git diff --exit-code src/lib/api-types.ts; then
+            echo "::error::src/lib/api-types.ts is out of date. Run 'pnpm api-types' and commit the result."
+            exit 1
+          fi
+
+      - name: Unit tests (tokens contrast, API client, settings, CSP)
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Browser tests (layouts, themes, security, accessibility)
+        run: pnpm test:e2e
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: verify
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -f deploy/Dockerfile -t codeplatform-web:ci .
+
+      - name: Smoke test
+        run: |
+          docker run -d --name web -p 3000:3000 codeplatform-web:ci
+          for i in $(seq 1 30); do
+            if curl -fsS localhost:3000/healthz; then
+              curl -fsS -o /dev/null localhost:3000/
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs web
+          exit 1
