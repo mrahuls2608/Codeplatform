@@ -1,0 +1,11 @@
+# Only what the build needs.
+node_modules
+.next
+.env
+.env.*
+!.env.example
+playwright-report
+test-results
+tests
+deploy
+*.test.ts
