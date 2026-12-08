@@ -1,0 +1,20 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { buildOpenApiDocument } from './openapi.js';
+
+describe('OpenAPI document', () => {
+  const document = buildOpenApiDocument();
+
+  test('describes the health endpoints and the shared Error schema', () => {
+    expect(Object.keys(document.paths ?? {})).toEqual(['/healthz', '/readyz']);
+    expect(document.components?.schemas).toHaveProperty('Error.properties.error');
+  });
+
+  test('openapi.json is up to date; run `pnpm openapi` if this fails', async () => {
+    const onDisk: unknown = JSON.parse(
+      await readFile(path.join(import.meta.dirname, '../../openapi.json'), 'utf8'),
+    );
+    expect(onDisk).toEqual(JSON.parse(JSON.stringify(document)));
+  });
+});

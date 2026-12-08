@@ -1,0 +1,87 @@
+import cookieParser from 'cookie-parser';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import type { Config } from './config.js';
+import type { DatabaseHandle } from './db/client.js';
+import { errorHandler, notFoundHandler } from './http/errors.js';
+import { requireSameOrigin } from './http/origin.js';
+import { rateLimit } from './http/rate-limit.js';
+import { requestId } from './http/request-id.js';
+import type { Logger } from './logger.js';
+import { healthRoutes } from './modules/health/index.js';
+
+export const apiBasePath = '/api/v1';
+
+/** Paths called by servers rather than browsers; they bring their own credentials. */
+const serverToServerPrefixes = ['/internal/'] as const;
+
+export type AppDependencies = {
+  config: Pick<Config, 'appOrigin' | 'trustProxy'>;
+  database: DatabaseHandle;
+  logger: Logger;
+};
+
+/**
+ * Builds the Express app without listening, so tests can call it directly.
+ * Order matters: request ID and logs first, the one error handler last.
+ */
+export function createApp({ config, database, logger }: AppDependencies): Express {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+  app.set('query parser', 'simple');
+
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: requestId,
+      // Log the path only: query strings can carry tokens.
+      serializers: {
+        req: (req: { id: string; method: string; url: string }) => ({
+          id: req.id,
+          method: req.method,
+          path: req.url.split('?')[0],
+        }),
+        res: (res: { statusCode: number }) => ({ status: res.statusCode }),
+      },
+      customLogLevel: (_req, res, err) => {
+        if (err || res.statusCode >= 500) return 'error';
+        if (res.statusCode >= 400) return 'warn';
+        return 'info';
+      },
+      autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/readyz' },
+    }),
+  );
+
+  // The API returns JSON only, so the strictest policy fits.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+      },
+      crossOriginResourcePolicy: { policy: 'same-origin' },
+    }),
+  );
+
+  app.use(healthRoutes(database.pool));
+
+  const api = express.Router();
+  api.use(express.json({ limit: '100kb', strict: true }));
+  api.use(cookieParser());
+  api.use(
+    requireSameOrigin({ appOrigin: config.appOrigin, exemptPrefixes: serverToServerPrefixes }),
+  );
+  // Default limit for everything else (docs/security.md, section 10). Signed-in
+  // users will be counted per user once sessions exist.
+  api.use(rateLimit(database.db, { name: 'global', limit: 300, windowSeconds: 60 }));
+  api.use(notFoundHandler);
+  app.use(apiBasePath, api);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

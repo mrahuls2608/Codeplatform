@@ -1,0 +1,186 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CodePlatform API",
+    "version": "0.1.0",
+    "description": "Business endpoints live under /api/v1. Errors always use the Error schema; see docs/api-spec.md."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "BAD_IMPORT",
+                  "BAD_TOKEN",
+                  "NOT_SIGNED_IN",
+                  "WRONG_CREDENTIALS",
+                  "PAYMENT_REQUIRED",
+                  "EMAIL_NOT_VERIFIED",
+                  "NOT_ALLOWED",
+                  "NOT_REGISTERED",
+                  "CANNOT_COMPETE",
+                  "BEING_TESTED",
+                  "MUTED",
+                  "CHAT_CLOSED",
+                  "BAD_ORIGIN",
+                  "NOT_FOUND",
+                  "USERNAME_TAKEN",
+                  "EMAIL_TAKEN",
+                  "ORGANIZATION_REGISTERED",
+                  "WORK_EMAIL_REQUIRED",
+                  "OWNS_WORKSPACE",
+                  "TRANSFER_OPEN",
+                  "NOT_READY_TO_PUBLISH",
+                  "EVENT_LOCKED",
+                  "EVENT_FULL",
+                  "EVENT_NOT_STARTED",
+                  "EVENT_ENDED",
+                  "ATTEMPT_FINISHED",
+                  "NOT_ENOUGH_QUESTIONS",
+                  "ALREADY_DECIDED",
+                  "PAID_EVENTS_OFF",
+                  "IDEMPOTENCY_CONFLICT",
+                  "LEASE_LOST",
+                  "TOO_LARGE",
+                  "TOO_MANY_REQUESTS",
+                  "INTERNAL"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false,
+        "description": "Every failed request returns this shape."
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "description": "The process is running."
+      },
+      "Readiness": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "down"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "database"
+        ],
+        "description": "The process can serve requests."
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "The process is running",
+        "responses": {
+          "200": {
+            "description": "Running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "The process can reach the database",
+        "responses": {
+          "200": {
+            "description": "Ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}
