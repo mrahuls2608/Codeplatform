@@ -4,34 +4,50 @@ Last updated: 2026-12-08. This is the planned layout of one repository.
 
 ## 1. Top level
 
+Web, API and judge are hosted separately, so each one is a self-contained project ([D-19](decisions.md#d-19-separate-apps-no-shared-code)). There is no `packages/` folder, no root `package.json` and no workspace: every app installs, tests, builds and deploys on its own.
+
 ```text
 codeplatform/
 ├── apps/
 │   ├── web/                 Next.js app
 │   ├── api/                 Express API and scheduled tasks
 │   └── judge/               Judge worker
-├── packages/
-│   ├── contracts/           Zod schemas, error codes and shared types
-│   ├── domain/              Scoring, ratings, streaks, prices: plain functions
-│   ├── harness/             Starter code and wrappers per language
-│   └── ui/                  Shared components and design tokens
-├── infra/
-│   ├── compose.yml          Local PostgreSQL, mail catcher and judge
-│   ├── compose.prod.yml     App server
-│   ├── Caddyfile
-│   ├── judge-setup.sh       Installs isolate and pinned toolchains
-│   └── backup/              Backup and restore scripts
-├── tests/
-│   ├── e2e/                 Playwright
-│   ├── load/                k6
-│   └── judge-programs/      Reference programs with expected verdicts
 ├── docs/                    These documents
-├── .github/workflows/
-├── .env.example
-├── package.json
-├── pnpm-workspace.yaml
-└── turbo.json
+├── .github/
+│   ├── workflows/           web.yml, api.yml, judge.yml: each runs only when its app changes
+│   └── pull_request_template.md
+├── .editorconfig
+├── .gitattributes
+├── .gitignore
+├── CONTRIBUTING.md
+└── README.md
 ```
+
+Every app has the same top level:
+
+```text
+apps/<app>/
+├── src/
+├── tests/                   Tests that don't sit beside the code
+├── deploy/                  Dockerfile and the files that host this app
+├── .env.example             Every setting the app reads
+├── package.json             Its own dependencies and commands
+├── pnpm-lock.yaml           Its own lockfile
+├── tsconfig.json
+├── eslint.config.js
+└── README.md                How to run, test and deploy this app
+```
+
+Extra folders per app:
+
+| App | Folder | What |
+| --- | --- | --- |
+| `api` | `compose.yml` | Local PostgreSQL and mail catcher |
+| `api` | `openapi.json` | Generated from the Zod schemas; committed so the web app and judge can read it |
+| `api` | `tests/load/` | k6 load tests |
+| `web` | `tests/e2e/` | Playwright, against a running API |
+| `judge` | `deploy/judge-setup.sh` | Installs `isolate` and the pinned toolchains |
+| `judge` | `tests/programs/` | Reference programs with expected verdicts |
 
 ## 2. API
 
@@ -41,6 +57,9 @@ apps/api/src/
 ├── tasks.ts                 Starts scheduled tasks
 ├── app.ts                   Middleware and routes
 ├── config.ts                Checked settings
+├── contracts/               Zod schemas and error codes; source of openapi.json
+├── domain/                  Scoring, ratings, streaks, prices: plain functions
+├── harness/                 Starter code and wrappers per language
 ├── db/
 │   ├── schema/              Drizzle tables, one file per area
 │   ├── migrations/
@@ -115,7 +134,8 @@ apps/web/src/
 │       ├── api.ts           Queries and mutations
 │       ├── components/
 │       └── hooks/
-├── lib/                     API client, time, formatting
+├── ui/                      Generic components and tokens.css
+├── lib/                     API client, generated api-types.ts, time, formatting
 └── styles/
 ```
 
@@ -126,26 +146,28 @@ Folders in brackets don't appear in the URL. They choose one of the three visual
 ```text
 apps/judge/src/
 ├── main.ts                  Claims jobs while slots are free
-├── api-client.ts
+├── api-client.ts            Judge endpoints, with its own Zod schemas
 ├── run-submission.ts        Compile, run tests, decide the verdict
 ├── test-cache.ts            Keeps tests by question and revision
 ├── compare.ts
 ├── sandbox/isolate.ts
-└── languages/               One file per language
+└── languages/               Compile and run settings per language
 ```
 
 ## 5. What can import what
 
 | From | Can import |
 | --- | --- |
-| `apps/web` | `contracts`, `ui`, `domain` (for display only) |
-| `apps/api` | `contracts`, `domain`, `harness` |
-| `apps/judge` | `contracts`, `harness` |
-| `packages/domain`, `packages/harness` | `contracts` |
-| `packages/ui` | React only |
-| `packages/contracts` | Zod only |
+| `apps/web` | Its own code and npm packages |
+| `apps/api` | Its own code and npm packages |
+| `apps/judge` | Its own code and npm packages |
 
-Apps never import each other. An ESLint rule checks this.
+Apps never import each other's files, even by relative path. Each app's ESLint config refuses imports that leave its folder. Apps reach each other only over HTTP:
+
+| From | To | How |
+| --- | --- | --- |
+| Web | API | `/api/v1`, with types generated from `apps/api/openapi.json` |
+| Judge | API | Judge endpoints, with a token per judge |
 
 ## 6. Naming
 
@@ -157,19 +179,29 @@ Apps never import each other. An ESLint rule checks this.
 | Tables and columns | `snake_case` | `rating_changes` |
 | Enum values and error codes | `UPPER_SNAKE_CASE` | `EVENT_FULL` |
 | API paths | `kebab-case` | `/mock-tests` |
-| Branches | `type/short-name` | `feat/mock-report` |
+| Branches | `feature/short-name`, one per feature | `feature/mock-report` |
 | Commits | Conventional Commits | `feat(events): add extend` |
 
 ## 7. Commands
 
+Each app has these commands. Run them inside the app's folder.
+
 | Command | What it does |
 | --- | --- |
-| `pnpm bootstrap` | Creates `.env`, starts local services, migrates and seeds |
-| `pnpm dev` | Runs web, API, tasks and judge |
+| `pnpm bootstrap` | Creates `.env` from `.env.example` and prepares the app. In the API it also starts local services, migrates and seeds. |
+| `pnpm dev` | Runs the app; in the API, also the scheduled tasks |
 | `pnpm check` | Types, lint and formatting |
-| `pnpm test` | Unit and API tests |
-| `pnpm test:judge` | Reference programs; needs Linux or the judge container |
-| `pnpm test:e2e` | Playwright |
-| `pnpm db:generate`, `pnpm db:migrate` | Creates and runs migrations |
+| `pnpm test` | Unit tests; in the API, also API tests |
+| `pnpm build` | Production build |
+
+Extra commands:
+
+| App | Command | What it does |
+| --- | --- | --- |
+| `api` | `pnpm db:generate`, `pnpm db:migrate` | Creates and runs migrations |
+| `api` | `pnpm openapi` | Writes `openapi.json` |
+| `web` | `pnpm api-types` | Generates `src/lib/api-types.ts` from `../api/openapi.json` |
+| `web` | `pnpm test:e2e` | Playwright |
+| `judge` | `pnpm test:programs` | Reference programs; needs Linux or the judge container |
 
 These are the commands to build in phase 0. They don't exist yet.

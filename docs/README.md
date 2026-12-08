@@ -45,7 +45,7 @@ TypeScript, Next.js, Express and PostgreSQL, with our own code judge on a separa
 
 ## Getting started
 
-There is no code yet. Start with phase 0 in [implementation-plan.md](implementation-plan.md). When it's finished, this section should explain how to run the project with `pnpm bootstrap` and `pnpm dev`.
+There is no code yet. Start with phase 0 in [implementation-plan.md](implementation-plan.md). When it's finished, this section should explain how to run each app with `pnpm bootstrap` and `pnpm dev` in its own folder.
 
 ## Keeping documents correct
 

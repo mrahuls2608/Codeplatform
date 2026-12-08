@@ -1,6 +1,6 @@
 # API Specification: CodePlatform
 
-Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file is generated from the Zod schemas in `packages/contracts`; this document is the design those schemas follow.
+Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file, `apps/api/openapi.json`, is generated from the API's Zod schemas; this document is the design those schemas follow.
 
 ## 1. Conventions
 

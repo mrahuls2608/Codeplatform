@@ -37,14 +37,14 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 | Task | Size | Covers |
 | --- | --- | --- |
-| 0.1 Create the repository, packages and commands in [project-structure.md](project-structure.md) | M | — |
+| 0.1 Repository conventions, and the three apps with their commands in [project-structure.md](project-structure.md) | M | — |
 | 0.2 Local PostgreSQL and mail catcher, migrations and seed | M | — |
 | 0.3 Express app: settings, validation, errors, logs, health checks | M | — |
 | 0.4 Web app with design tokens and three layouts | M | — |
-| 0.5 CI with checks, tests and builds | S | — |
+| 0.5 CI for each app, run only when that app changes | S | — |
 | 0.6 Deploy an empty app to staging with HTTPS | M | — |
 
-**Done when:** a change merged to main appears on staging, and a new clone starts with `pnpm bootstrap` and `pnpm dev`.
+**Done when:** a change merged to main appears on staging, and each app starts from a new clone with `pnpm bootstrap` and `pnpm dev` in its own folder.
 
 ### Phase 1: Judge
 
@@ -188,7 +188,7 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 ## 5. Working on a task
 
 1. Read the requirement, its criteria and the related rules.
-2. Write the schema in `contracts` and the rule tests first.
+2. Write the API's Zod schema and the rule tests first, then regenerate the web app's types.
 3. Build the API, then the screen.
 4. Add permission and hidden data tests.
 5. Check keyboard use and both themes.
