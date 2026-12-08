@@ -76,6 +76,10 @@ describe.each(cases)('%s contrast', (_name, palette) => {
     expectContrast(palette, 'on-accent', 'accent', 4.5);
   });
 
+  test('danger button text (surface on danger) reaches 4.5:1', () => {
+    expectContrast(palette, 'surface', 'danger', 4.5);
+  });
+
   test.each(statuses)('%s text on its background reaches 4.5:1', (status) => {
     expectContrast(palette, status, `${status}-bg`, 4.5);
   });
