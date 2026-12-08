@@ -1,0 +1,5 @@
+# Settings for this app only. The judge is its own project (docs/decisions.md, D-19).
+
+# Packages allowed to run install scripts. Everything else is blocked.
+allowBuilds:
+  esbuild: true
