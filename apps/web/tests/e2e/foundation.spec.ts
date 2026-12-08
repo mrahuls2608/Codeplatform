@@ -6,6 +6,7 @@ const pages = [
   { path: '/design', style: 'site' },
   { path: '/design/arena', style: 'arena' },
   { path: '/design/code', style: 'code' },
+  { path: '/design/components', style: 'site' },
 ] as const;
 
 /** Picks a theme the way a person does: by clicking its visible label. */

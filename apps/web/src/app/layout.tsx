@@ -10,6 +10,7 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { themeBootScript } from '@/ui/theme';
+import { ToastProvider } from '@/ui/toast';
 
 export const metadata: Metadata = {
   title: { default: 'CodePlatform', template: '%s · CodePlatform' },
@@ -29,7 +30,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }
