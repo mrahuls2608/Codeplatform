@@ -1,0 +1,97 @@
+name: Judge
+
+on:
+  pull_request:
+    paths:
+      - 'apps/judge/**'
+      - '.github/workflows/judge.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/judge/**'
+      - '.github/workflows/judge.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/judge
+
+jobs:
+  verify:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: No known vulnerabilities
+        run: pnpm audit
+
+      - name: Types, lint and formatting
+        run: pnpm check
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Reference programs
+        run: pnpm test:programs
+
+      - name: Build
+        run: pnpm build
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: verify
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -f deploy/Dockerfile -t codeplatform-judge:ci .
+
+      - name: Smoke test against a fake API
+        run: |
+          docker network create smoke
+          cat > /tmp/fake-api.mjs <<'JS'
+          import http from 'node:http';
+          http.createServer((req, res) => {
+            console.log(req.method, req.url);
+            res.writeHead(204).end();
+          }).listen(4000);
+          JS
+          docker run -d --name api --network smoke -v /tmp/fake-api.mjs:/fake-api.mjs:ro \
+            node:24-alpine node /fake-api.mjs
+          docker run -d --name judge --network smoke \
+            -e API_INTERNAL_URL=http://api:4000 -e JUDGE_ID=ci \
+            -e JUDGE_TOKEN=ci-token-ci-token-ci-token-ci-token \
+            codeplatform-judge:ci
+
+          for i in $(seq 1 30); do
+            docker logs api 2>&1 | grep -q 'POST /internal/judge/claim' && break
+            sleep 1
+          done
+          docker logs api 2>&1 | grep -q 'POST /internal/judge/claim' \
+            || { docker logs judge; echo "::error::The judge never asked the API for a job."; exit 1; }
+
+          docker stop judge
+          code=$(docker inspect -f '{{.State.ExitCode}}' judge)
+          docker logs judge
+          docker logs judge 2>&1 | grep -q 'Judge stopped' && [ "$code" = 0 ] \
+            || { echo "::error::The judge did not stop cleanly (exit $code)."; exit 1; }
