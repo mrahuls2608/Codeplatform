@@ -39,7 +39,8 @@ const staysInsideApp = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules'] },
+  // deploy/trial holds the sandbox's test programs, not app code.
+  { ignores: ['dist', 'coverage', 'node_modules', 'deploy/trial'] },
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   tseslint.configs.stylisticTypeChecked,
