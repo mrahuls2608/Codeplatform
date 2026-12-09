@@ -1,0 +1,87 @@
+'use client';
+
+import { ChevronDown, CircleUser } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { ApiError, createApiClient } from '@/lib/api-client';
+import { Button } from '@/ui/button';
+import { cn } from '@/ui/cn';
+import { Menu } from '@/ui/menu';
+import { useToast } from '@/ui/toast';
+import { authHref } from './return-to';
+
+const api = createApiClient();
+
+const linkButton =
+  'inline-flex h-9 items-center rounded-control border px-3 text-compact font-medium no-underline whitespace-nowrap';
+
+/** Right side of the top bar: Sign in and Sign up, or the account menu. */
+export function AccountArea({ username }: { username: string | null }) {
+  return username ? <AccountMenu username={username} /> : <SignInLinks />;
+}
+
+function SignInLinks() {
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const here = search ? `${pathname}?${search}` : pathname;
+
+  return (
+    <nav aria-label="Account" className="flex items-center gap-2">
+      <Link
+        href={authHref('/signin', here)}
+        className={cn(linkButton, 'border-transparent text-accent hover:bg-sunken')}
+      >
+        Sign in
+      </Link>
+      <Link
+        href={authHref('/signup', here)}
+        className={cn(linkButton, 'border-accent bg-accent text-on-accent hover:brightness-110')}
+      >
+        Sign up
+      </Link>
+    </nav>
+  );
+}
+
+function AccountMenu({ username }: { username: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await api.post('/api/v1/auth/logout');
+    } catch (error) {
+      // Already signed out somewhere else: the result is the same.
+      if (!(error instanceof ApiError && error.code === 'NOT_SIGNED_IN')) {
+        setSigningOut(false);
+        toast({
+          title: "We couldn't sign you out",
+          description: error instanceof ApiError ? error.message : undefined,
+        });
+        return;
+      }
+    }
+    toast({ title: 'Signed out' });
+    router.refresh();
+  }
+
+  return (
+    <Menu
+      trigger={
+        <Button variant="quiet" size="sm" loading={signingOut} aria-label={`Account: ${username}`}>
+          <CircleUser aria-hidden="true" size={18} strokeWidth={1.75} />
+          <span className="max-w-40 truncate">{username}</span>
+          <ChevronDown aria-hidden="true" size={16} strokeWidth={1.75} />
+        </Button>
+      }
+      items={[
+        { type: 'label', label: `Personal · ${username}` },
+        { type: 'separator' },
+        { label: 'Sign out', onSelect: () => void signOut() },
+      ]}
+    />
+  );
+}

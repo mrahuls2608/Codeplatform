@@ -1,9 +1,13 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { AccountArea } from '@/features/auth/account-area';
+import { getCurrentUser } from '@/features/auth/current-user';
 import { ThemeSwitcher } from '@/ui/theme-switcher';
 
 /** Site style: clean and quiet pages for reading and managing. */
-export default function SiteLayout({ children }: { children: ReactNode }) {
+export default async function SiteLayout({ children }: { children: ReactNode }) {
+  const me = await getCurrentUser();
+
   return (
     <div data-style="site" className="flex min-h-dvh flex-col bg-bg text-text">
       <a
@@ -18,6 +22,9 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
             CodePlatform
           </Link>
           {/* Questions · Mock tests · Contests · Rankings arrive with their pages. */}
+          <Suspense>
+            <AccountArea username={me?.user.username ?? null} />
+          </Suspense>
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-page flex-1 px-4 py-8 md:px-6">
