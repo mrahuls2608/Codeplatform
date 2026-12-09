@@ -21,6 +21,10 @@ type SuccessBody<Op> = Op extends { responses: infer R }
   : never;
 type RequestBody<Op> = Op extends { requestBody?: infer B } ? JsonContent<NonNullable<B>> : never;
 
+type PostArgs<Op> = [RequestBody<Op>] extends [never]
+  ? [body?: undefined, init?: RequestInit]
+  : [body: RequestBody<Op>, init?: RequestInit];
+
 export type ApiResponse<M extends Method, P extends PathsWith<M>> = SuccessBody<paths[P][M]>;
 
 export class ApiError extends Error {
@@ -32,6 +36,8 @@ export class ApiError extends Error {
     message: string,
     readonly fields: Record<string, string> = {},
     readonly requestId?: string,
+    /** From `Retry-After` on 429 replies: how long to wait before trying again. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -88,7 +94,15 @@ export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiC
     if (response.ok) return data as T;
     if (isErrorBody(data)) {
       const { code, message, fields, requestId } = data.error;
-      throw new ApiError(response.status, code, message, fields ?? {}, requestId);
+      const retryAfter = Number(response.headers.get('retry-after'));
+      throw new ApiError(
+        response.status,
+        code,
+        message,
+        fields ?? {},
+        requestId,
+        Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+      );
     }
     throw new ApiError(response.status, 'BAD_RESPONSE', 'The server sent an unexpected reply.');
   }
@@ -97,11 +111,9 @@ export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiC
     get<P extends PathsWith<'get'>>(path: P, init?: RequestInit) {
       return request<ApiResponse<'get', P>>('get', path, undefined, init);
     },
-    post<P extends PathsWith<'post'>>(
-      path: P,
-      body: RequestBody<paths[P]['post']>,
-      init?: RequestInit,
-    ) {
+    /** Endpoints without a request body, such as sign-out, take no body argument. */
+    post<P extends PathsWith<'post'>>(path: P, ...args: PostArgs<paths[P]['post']>) {
+      const [body, init] = args;
       return request<ApiResponse<'post', P>>('post', path, body, init);
     },
   };
