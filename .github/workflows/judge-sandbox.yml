@@ -1,0 +1,68 @@
+name: Judge sandbox
+
+# Runs the real server setup and the trial on a fresh Ubuntu 24.04 machine
+# (amd64, cgroup v2, systemd). Run the same scripts on the Arm server by hand:
+# see apps/judge/deploy/README.md.
+on:
+  pull_request:
+    paths:
+      - 'apps/judge/deploy/judge-setup.sh'
+      - 'apps/judge/deploy/judge-trial.sh'
+      - 'apps/judge/deploy/trial/**'
+      - '.github/workflows/judge-sandbox.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/judge/deploy/judge-setup.sh'
+      - 'apps/judge/deploy/judge-trial.sh'
+      - 'apps/judge/deploy/trial/**'
+      - '.github/workflows/judge-sandbox.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/judge
+
+jobs:
+  trial:
+    name: Setup and trial
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Lint the scripts
+        run: shellcheck -x deploy/judge-setup.sh deploy/judge-trial.sh
+
+      - name: Turn swap off, as on the judge server
+        run: sudo swapoff -a
+
+      - name: Set up the judge server
+        run: sudo bash deploy/judge-setup.sh
+
+      - name: Run it again (the setup must be safe to repeat)
+        run: sudo bash deploy/judge-setup.sh
+
+      - name: Trial, as a normal user
+        run: bash deploy/judge-trial.sh "$RUNNER_TEMP/judge-trial-report.md"
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/judge-trial-report.md" ]; then
+            cat "$RUNNER_TEMP/judge-trial-report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: judge-trial-report
+          path: ${{ runner.temp }}/judge-trial-report.md
+          if-no-files-found: ignore
