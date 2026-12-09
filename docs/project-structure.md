@@ -14,7 +14,7 @@ codeplatform/
 │   └── judge/               Judge worker
 ├── docs/                    These documents
 ├── .github/
-│   ├── workflows/           web.yml, api.yml, judge.yml: each runs only when its app changes
+│   ├── workflows/           web.yml, api.yml, judge.yml, judge-sandbox.yml: each runs only when its files change
 │   └── pull_request_template.md
 ├── .editorconfig
 ├── .gitattributes
@@ -48,6 +48,7 @@ Extra folders per app:
 | `api` | `tests/load/` | k6 load tests |
 | `web` | `tests/e2e/` | Playwright, against a running API |
 | `judge` | `deploy/judge-setup.sh` | Installs `isolate` and the pinned toolchains |
+| `judge` | `deploy/judge-trial.sh` | Checks them on the server and writes a report |
 | `judge` | `tests/programs/` | Reference programs with expected verdicts |
 
 ## 2. API

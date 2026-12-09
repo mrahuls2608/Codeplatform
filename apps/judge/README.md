@@ -69,6 +69,8 @@ src/
 └── logger.ts           JSON logs with redaction
 tests/programs/         Reference programs with expected verdicts (phase 1)
 deploy/Dockerfile       Worker image; phase 1 adds isolate and the toolchains
+deploy/judge-setup.sh   Installs isolate and the six toolchains on Ubuntu 24.04
+deploy/judge-trial.sh   Task 1.1: checks them and writes a report (deploy/README.md)
 ```
 
 ## 🐳 Docker
