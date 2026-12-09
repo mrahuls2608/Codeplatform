@@ -134,6 +134,10 @@ jobs:
     needs: publish
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # No checkout here, so the app folder (the workflow's default) doesn't exist.
+    defaults:
+      run:
+        working-directory: /tmp
     permissions:
       contents: read
       packages: write
