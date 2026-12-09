@@ -12,7 +12,7 @@ Last updated: 2026-12-08. npm versions are the latest published on that date. Pi
 | Database and queue | PostgreSQL |
 | Code runner | Our own judge using `isolate`, with a hosted backup |
 | Payments | Razorpay |
-| Hosting | Two small Linux servers with Docker Compose and Caddy |
+| Hosting | Two small Linux servers. The app server uses Docker Compose, Caddy 2.11.9 and PostgreSQL 18.7; images are in GitHub Container Registry |
 
 There is no Redis, message broker or Kubernetes in release 1.
 
@@ -98,6 +98,7 @@ Confirm on the real server that every toolchain and `isolate` work on Arm. This 
 | Payments | Razorpay | A fee per payment; needs business verification |
 | Hosted code runner | Not chosen. Compare free limits, terms and all six languages first. | Free tier at first |
 | Code and CI | GitHub and GitHub Actions | Free tier |
+| Images | GitHub Container Registry (amd64 and arm64) | Free for public images |
 
 ## 8. Settings
 

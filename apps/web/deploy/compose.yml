@@ -1,0 +1,41 @@
+# The web app and Caddy on the app server. deploy.sh runs it from
+# /srv/codeplatform/web with the settings in .env there.
+name: codeplatform-server-web
+
+services:
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/mrahuls2608/codeplatform-web:main}
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      SHOW_DESIGN_PAGES: ${SHOW_DESIGN_PAGES:-false}
+    networks: [edge]
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+      - '${HTTPS_PORT:-443}:443/udp'
+    volumes:
+      # A folder, not the file: a replaced file would stay hidden behind the old one.
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+
+networks:
+  # Shared with the API. Created by deploy.sh (in this app and in the API).
+  edge:
+    name: codeplatform-edge
+    external: true
+
+volumes:
+  # Certificates live here: keep this volume, or Let's Encrypt limits may apply.
+  caddy-data:
+  caddy-config:

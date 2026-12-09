@@ -93,3 +93,102 @@ jobs:
           done
           docker logs web
           exit 1
+
+  # ── After a merge to main: publish the image and deploy it to staging ──────
+
+  publish:
+    name: Publish image (${{ matrix.arch }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: image
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Log in to GitHub Container Registry
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/codeplatform-web
+          tag=sha-${GITHUB_SHA::7}-${{ matrix.arch }}
+          docker build -f deploy/Dockerfile -t "$image:$tag" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          docker push "$image:$tag"
+
+  manifest:
+    name: Publish multi-arch tag
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GitHub Container Registry
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag sha-<commit> and main for both architectures
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/codeplatform-web
+          tag=sha-${GITHUB_SHA::7}
+          docker buildx imagetools create -t "$image:$tag" -t "$image:main" \
+            "$image:$tag-amd64" "$image:$tag-arm64"
+          docker buildx imagetools inspect "$image:$tag"
+
+  deploy:
+    name: Deploy to staging
+    needs: manifest
+    # Skipped until the staging server is set up (apps/web/deploy/README.md).
+    if: vars.STAGING_HOST != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    # One deploy at a time on the app server, for web and API alike.
+    concurrency:
+      group: staging-deploy
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ vars.STAGING_USER || 'deploy' }}@${{ vars.STAGING_HOST }}
+      DIR: /srv/codeplatform/web
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: SSH key
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+
+      - name: Copy the deploy files
+        run: |
+          ssh "$TARGET" "mkdir -p $DIR/caddy"
+          scp -q deploy/compose.yml deploy/deploy.sh "$TARGET:$DIR/"
+          scp -q deploy/Caddyfile "$TARGET:$DIR/caddy/Caddyfile"
+
+      - name: Restart
+        run: ssh "$TARGET" "cd $DIR && bash deploy.sh sha-${GITHUB_SHA::7}"
+
+      - name: Reachable over HTTPS
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${{ vars.STAGING_URL }}/healthz"

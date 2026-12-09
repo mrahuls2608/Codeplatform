@@ -47,7 +47,7 @@ src/
 tests/
 ├── api/               Supertest against the real app and database
 └── support/           Testcontainers setup and helpers
-deploy/Dockerfile      Production image
+deploy/                Production image; compose and scripts for the app server
 ```
 
 ## 🔒 What every request gets
@@ -75,6 +75,10 @@ docker run -d  --env-file .env codeplatform-api node dist/tasks.js         # sch
 ```
 
 The image runs as the non-root `node` user and has a built-in health check.
+
+## 🚀 Staging
+
+Every merge to `main` that changes this app is published to GHCR for amd64 and arm64, then deployed: migrations first, then the API and scheduled tasks restart. `deploy/compose.yml` runs PostgreSQL, the API and tasks on the app server. The full guide, including the one-time setup, is in [apps/web/deploy/README.md](../web/deploy/README.md), next to Caddy.
 
 ## ⚙️ Settings
 

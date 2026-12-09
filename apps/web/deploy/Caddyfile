@@ -1,0 +1,29 @@
+# The public entry point on the app server. HTTPS certificates are automatic.
+# SITE_ADDRESS is the domain (or "localhost" to try it on your own machine).
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Judge endpoints are for the private network only (docs/api-spec.md, section 14).
+	# A handle of its own: Caddy runs handle blocks before a bare respond.
+	@internal path /internal /internal/*
+	handle @internal {
+		respond 404
+	}
+
+	# One origin for the browser: /api goes to the API, everything else to the web app.
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
