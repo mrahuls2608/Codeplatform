@@ -54,6 +54,16 @@ Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file, `apps/ap
 | `POST /auth/emails/resend` | User | `{ email }` |
 | `POST /auth/password/forgot` | Public | `{ email }` → always 202 |
 | `POST /auth/password/reset` | Public | `{ token, password }` |
+
+Rules for sign-up and sign-in:
+
+| Field | Rule |
+| --- | --- |
+| `username` | 3 to 20 letters, digits, `-` or `_`, starting with a letter. Unique without letter case. A few names (such as `admin`, `support`) and the `deleted-` prefix are reserved. |
+| `email` | Trimmed and stored in lower case, at most 254 characters, unique |
+| `password` | See docs/security.md, section 5 |
+
+Sign-up reports every field problem at once in `error.fields`. A new email starts unverified; the verification email arrives with task 2.2.
 | `PATCH /users/me` | User | Username, time zone, primary email |
 | `DELETE /users/me` | User | Needs the password or a recent provider sign-in |
 | `GET /users/:username` | Public | Public profile |

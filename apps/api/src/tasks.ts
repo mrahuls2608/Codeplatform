@@ -2,6 +2,7 @@ import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, type DatabaseHandle } from './db/client.js';
 import { deleteExpiredRateLimits } from './http/rate-limit.js';
 import { createLogger, type Logger } from './logger.js';
+import { deleteExpiredSessions } from './modules/auth/index.js';
 
 export type ScheduledTask = {
   /** Unique name; also picks the advisory lock, so two copies never overlap. */
@@ -18,6 +19,14 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const removed = await deleteExpiredRateLimits(db);
       logger.info({ removed }, 'Deleted expired rate-limit windows');
+    },
+  },
+  {
+    name: 'delete-expired-sessions',
+    everyMs: 60 * 60 * 1000,
+    run: async ({ db }, logger) => {
+      const removed = await deleteExpiredSessions(db);
+      logger.info({ removed }, 'Deleted expired sessions');
     },
   },
 ];

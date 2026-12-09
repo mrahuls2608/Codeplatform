@@ -5,6 +5,6 @@
 !pnpm-workspace.yaml
 !tsconfig.json
 !tsconfig.build.json
-!scripts/copy-migrations.mjs
+!scripts/copy-assets.mjs
 !src/**
 src/**/*.test.ts

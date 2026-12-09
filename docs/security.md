@@ -57,8 +57,9 @@ Compilation is treated as hostile too, and runs in a limited box.
 | Topic | Rule |
 | --- | --- |
 | Passwords | 10 to 128 characters, checked against a list of common passwords, hashed with Argon2id (19 MB, 2 passes, 1 lane) |
-| Sessions | 32 random bytes; only a SHA-256 hash is stored; 14 days, renewed with use |
-| Cookie | `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax` |
+| Sessions | 32 random bytes; only a SHA-256 hash is stored; 14 days, renewed with use: a session with under 13 days left goes back to 14, so most requests don't write. Signing out deletes the session; banning a person ends all their sessions at once. |
+| Cookie | `__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain` |
+| Failed sign-ins | A wrong password and an unknown email get the same answer and take the same time. 5 failures for one email from one address lock that pair for 15 minutes. |
 | Email links | Random, hashed, single use. Verification lasts 24 hours and reset 1 hour. The page needs a click, so email scanners don't use the link. |
 | Google and GitHub | Authorization code with PKCE and `state`, plus `nonce` for Google. Only verified provider emails are trusted. |
 | Linking | Automatic only when both sides have verified the same email |

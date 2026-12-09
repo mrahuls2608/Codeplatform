@@ -9,6 +9,7 @@ import { requireSameOrigin } from './http/origin.js';
 import { rateLimit } from './http/rate-limit.js';
 import { requestId } from './http/request-id.js';
 import type { Logger } from './logger.js';
+import { authRoutes, loadSession } from './modules/auth/index.js';
 import { healthRoutes } from './modules/health/index.js';
 
 export const apiBasePath = '/api/v1';
@@ -74,9 +75,18 @@ export function createApp({ config, database, logger }: AppDependencies): Expres
   api.use(
     requireSameOrigin({ appOrigin: config.appOrigin, exemptPrefixes: serverToServerPrefixes }),
   );
-  // Default limit for everything else (docs/security.md, section 10). Signed-in
-  // users will be counted per user once sessions exist.
-  api.use(rateLimit(database.db, { name: 'global', limit: 300, windowSeconds: 60 }));
+  api.use(loadSession(database.db));
+  // Default limit (docs/security.md, section 10): per person when signed in,
+  // because a college lab shares one IP; per IP for guests.
+  api.use(
+    rateLimit(database.db, {
+      name: 'global',
+      limit: 300,
+      windowSeconds: 60,
+      keyOf: (req) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`),
+    }),
+  );
+  api.use(authRoutes(database.db));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);
 

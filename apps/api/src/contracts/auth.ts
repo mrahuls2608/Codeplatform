@@ -1,0 +1,66 @@
+import { z } from 'zod';
+
+/** What the API shows about a signed-in person. */
+export const userSchema = z
+  .object({
+    id: z.uuid(),
+    username: z.string(),
+    role: z.enum(['USER', 'REVIEWER', 'ADMIN']),
+    timeZone: z.string(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'User' });
+
+export const userEmailSchema = z
+  .object({
+    email: z.email(),
+    isPrimary: z.boolean(),
+    verified: z.boolean(),
+  })
+  .meta({ id: 'UserEmail' });
+
+/** A contest or company account the person can switch to (docs/data-model.md). */
+export const workspaceSummarySchema = z
+  .object({
+    id: z.uuid(),
+    type: z.enum(['CONTEST', 'COMPANY']),
+    name: z.string(),
+    role: z.enum(['OWNER', 'RECRUITER', 'VIEWER']),
+  })
+  .meta({ id: 'WorkspaceSummary' });
+
+export const meSchema = z
+  .object({
+    user: userSchema,
+    emails: z.array(userEmailSchema),
+    /** Contest and company accounts. Always empty until phase 5. */
+    workspaces: z.array(workspaceSummarySchema),
+  })
+  .meta({ id: 'Me', description: 'The signed-in person, their emails and accounts.' });
+
+// Requests. Rules that need words for the person (password, username) are
+// checked in the service, so every message reads the same.
+const email = z
+  .string({ error: 'Enter your email address.' })
+  .trim()
+  .toLowerCase()
+  .max(254, 'Use at most 254 characters.')
+  .pipe(z.email('Enter an email address like name@example.com.'));
+
+export const registerBodySchema = z
+  .strictObject({
+    username: z.string({ error: 'Choose a username.' }).trim(),
+    email,
+    password: z.string({ error: 'Choose a password.' }),
+  })
+  .meta({ id: 'RegisterBody' });
+
+export const loginBodySchema = z
+  .strictObject({
+    email,
+    password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.'),
+  })
+  .meta({ id: 'LoginBody' });
+
+export type User = z.infer<typeof userSchema>;
+export type Me = z.infer<typeof meSchema>;
