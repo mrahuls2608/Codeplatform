@@ -25,6 +25,8 @@ Settings
 Sign out
 ```
 
+Signed out, the right of the top bar has **Sign in** and **Sign up**. Both bring the person back to the page they were on (`?returnTo=`, site paths only).
+
 In a contest or company account, the top bar shows that account's name and its own menu. This makes it clear which account is being used.
 
 | Account | Menu |

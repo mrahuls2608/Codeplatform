@@ -1,9 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = 3100;
+/** The fake API (tests/support/fake-api.ts) and, in the full-stack test, the real one. */
+const apiPort = 3101;
 
 /**
- * Browser tests run against a production build (`pnpm build` first).
+ * Browser tests run against a production build (`pnpm build` first, with
+ * API_INTERNAL_URL=http://127.0.0.1:3101 so /api reaches the fake API).
  * Chromium on every pull request; other browsers nightly (docs/testing.md).
  */
 export default defineConfig({
@@ -27,10 +30,23 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'pnpm start',
-    url: `http://127.0.0.1:${port}/healthz`,
-    reuseExistingServer: !process.env.CI,
-    env: { PORT: String(port), HOSTNAME: '127.0.0.1', SHOW_DESIGN_PAGES: 'true' },
-  },
+  webServer: [
+    {
+      command: 'node tests/support/fake-api.ts',
+      url: `http://127.0.0.1:${apiPort}/readyz`,
+      reuseExistingServer: !process.env.CI,
+      env: { FAKE_API_PORT: String(apiPort) },
+    },
+    {
+      command: 'pnpm start',
+      url: `http://127.0.0.1:${port}/healthz`,
+      reuseExistingServer: !process.env.CI,
+      env: {
+        PORT: String(port),
+        HOSTNAME: '127.0.0.1',
+        SHOW_DESIGN_PAGES: 'true',
+        API_INTERNAL_URL: `http://127.0.0.1:${apiPort}`,
+      },
+    },
+  ],
 });

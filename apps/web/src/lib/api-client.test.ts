@@ -68,4 +68,29 @@ describe('API client', () => {
     });
     await expect(api.get('/healthz')).rejects.toMatchObject({ code: 'BAD_RESPONSE', status: 500 });
   });
+
+  test('keeps Retry-After on a 429 so the page can say how long to wait', async () => {
+    const api = createApiClient({
+      fetch: vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { code: 'TOO_MANY_REQUESTS', message: 'Wait.', requestId: 'r' },
+          }),
+          { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '754' } },
+        ),
+      ),
+    });
+    await expect(
+      api.post('/api/v1/auth/login', { email: 'a@b.co', password: 'x' }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS', retryAfterSeconds: 754 });
+  });
+
+  test('posts without a body when the endpoint takes none', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = createApiClient({ fetch: fetchMock });
+    await expect(api.post('/api/v1/auth/logout')).resolves.toBeUndefined();
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect(init.body).toBeUndefined();
+    expect(init.headers).not.toHaveProperty('Content-Type');
+  });
 });

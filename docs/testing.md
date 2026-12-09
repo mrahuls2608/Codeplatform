@@ -95,6 +95,8 @@ Also test a judge killed during compilation and during a test, a late result aft
 
 Flows use roles and labels to find elements, as a screen reader would. Short events are created by seeding, not by waiting.
 
+Most browser tests run against a small fake API (`apps/web/tests/support/fake-api.ts`), so they need no database and can reach rare answers such as 429 on demand. One full-stack test (`apps/web/tests/fullstack`) runs the same pages against the real API and PostgreSQL, to prove the session cookie and the `/api` route work across the two apps. When a flow above is built, it moves to the full-stack set.
+
 ## 6. Load tests
 
 | Test | Setup | Passes when |
@@ -118,6 +120,7 @@ Run them on a copy of production, never during an event.
 
 ```text
 pull request: per changed app: install → check → unit + API → build → browser (Chromium) → judge, if changed
+              web, and API source changes: full-stack test (web + real API + PostgreSQL)
 main:         same → build images → deploy to staging → smoke test
 nightly:      all browsers → full judge set → dependency and image scans
 release:      manual approval → deploy → smoke test

@@ -5,6 +5,10 @@ on:
     paths:
       - 'apps/web/**'
       - 'apps/api/openapi.json'
+      # The full-stack test runs the real API, so API changes run it too.
+      - 'apps/api/src/**'
+      - 'apps/api/package.json'
+      - 'apps/api/pnpm-lock.yaml'
       - '.github/workflows/web.yml'
   push:
     branches: [main]
@@ -63,18 +67,81 @@ jobs:
 
       - name: Build
         run: pnpm build
+        env:
+          # /api reaches the fake API the browser tests start (tests/support/fake-api.ts).
+          API_INTERNAL_URL: http://127.0.0.1:3101
 
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Browser tests (layouts, themes, security, accessibility)
+      - name: Browser tests (layouts, themes, sign-in, security, accessibility)
         run: pnpm test:e2e
+
+  fullstack:
+    name: Full-stack test (web + real API + PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: codeplatform
+          POSTGRES_PASSWORD: codeplatform
+          POSTGRES_DB: codeplatform
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U codeplatform"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      # The API runs as its own app, from its own folder, as it does in production.
+      - name: Build and start the API
+        working-directory: apps/api
+        env:
+          NODE_ENV: production
+          PORT: 3101
+          APP_URL: http://127.0.0.1:3100
+          DATABASE_URL: postgres://codeplatform:codeplatform@127.0.0.1:5432/codeplatform
+          LOG_LEVEL: warn
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          node dist/db/migrate.js
+          nohup node dist/server.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3101/readyz
+
+      - name: Build the web app
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:3101
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Sign up, sign out and sign in through the real API
+        run: pnpm exec playwright test -c playwright.fullstack.config.ts
+
+      - name: API log
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log"
 
   image:
     name: Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: verify
+    needs: [verify, fullstack]
     steps:
       - uses: actions/checkout@v5
 
