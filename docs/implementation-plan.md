@@ -50,7 +50,7 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 | Task | Size | Covers |
 | --- | --- | --- |
-| 1.1 **Trial:** run `isolate` and all six toolchains on the real Arm server | M | JUDGE-5 |
+| 1.1 **Trial:** run `isolate` and all six toolchains on the real Arm server. Kit ready in `apps/judge/deploy`; passes in CI on amd64, needs the Arm server | M | JUDGE-5 |
 | 1.2 Harness for Python: starter code, input, result marker | M | JUDGE-1 |
 | 1.3 Harness for JavaScript, TypeScript, Java, C++ and C | L | JUDGE-1, JUDGE-3 |
 | 1.4 Compile, run, limits, comparison and verdicts | L | JUDGE-2, JUDGE-3, JUDGE-5 |

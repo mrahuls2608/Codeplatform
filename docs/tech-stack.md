@@ -68,14 +68,14 @@ Drizzle is before version 1.0, so read its release notes before every upgrade. R
 
 | Tool | Version | Use |
 | --- | --- | --- |
-| `isolate` | 2.x, pinned | Sandbox with CPU, memory and process limits |
+| `isolate` | 2.7, pinned to its commit | Sandbox with CPU, memory and process limits |
 | GCC | 14 | C17 and C++20 |
 | Java (Temurin) | 21 | Java |
 | Python | 3.13 | Python |
-| Node.js | 24 | JavaScript and TypeScript |
+| Node.js | 24.23.0 | JavaScript and TypeScript |
 | `esbuild` | 0.28.2 | Removes TypeScript types |
 
-Confirm on the real server that every toolchain and `isolate` work on Arm. This is the first task in the judge phase.
+Confirm on the real server that every toolchain and `isolate` work on Arm. This is the first task in the judge phase: `apps/judge/deploy/judge-setup.sh` installs them on Ubuntu 24.04, and `judge-trial.sh` checks them ([apps/judge/deploy/README.md](../apps/judge/deploy/README.md)).
 
 ## 6. Testing
 
