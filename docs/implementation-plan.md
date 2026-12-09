@@ -42,7 +42,7 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 | 0.3 Express app: settings, validation, errors, logs, health checks | M | — |
 | 0.4 Web app with design tokens and three layouts | M | — |
 | 0.5 CI for each app, run only when that app changes | S | — |
-| 0.6 Deploy an empty app to staging with HTTPS | M | — |
+| 0.6 Deploy an empty app to staging with HTTPS. Ready in `apps/web/deploy`; switches on when the server and GitHub settings exist | M | — |
 
 **Done when:** a change merged to main appears on staging, and each app starts from a new clone with `pnpm bootstrap` and `pnpm dev` in its own folder.
 

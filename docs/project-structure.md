@@ -44,6 +44,9 @@ Extra folders per app:
 | App | Folder | What |
 | --- | --- | --- |
 | `api` | `compose.yml` | Local PostgreSQL and mail catcher |
+| `api` | `deploy/compose.yml`, `deploy/deploy.sh` | PostgreSQL, API and tasks on the app server |
+| `web` | `deploy/Caddyfile`, `deploy/compose.yml` | Caddy (HTTPS, routing) and the web app on the app server |
+| `web` | `deploy/app-server-setup.sh` | One-time app server setup: Docker, firewall, deploy user |
 | `api` | `openapi.json` | Generated from the Zod schemas; committed so the web app and judge can read it |
 | `api` | `tests/load/` | k6 load tests |
 | `web` | `tests/e2e/` | Playwright, against a running API |

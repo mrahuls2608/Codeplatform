@@ -265,7 +265,7 @@ This fits Oracle's free Arm allowance of 2 cores and 12 GB as of December 2026. 
 
 **Before the first paid event,** move the judge to a paid server with at least 2 slots, and decide the largest event you'll sell from a load test.
 
-- GitHub Actions builds Arm and x86 images. A deploy runs migrations, then restarts the services.
+- GitHub Actions builds Arm and x86 images on native runners and publishes them to GitHub Container Registry. A deploy runs migrations, then restarts the services ([apps/web/deploy/README.md](../apps/web/deploy/README.md)).
 - Migrations only add things first. Removing a column waits for the release after the code stops using it.
 - Deploys and judge updates are blocked from 1 hour before an event until it's final.
 - PostgreSQL sends a daily full backup and a log at least every 15 minutes to storage outside the server.

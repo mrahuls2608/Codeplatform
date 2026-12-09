@@ -105,5 +105,9 @@ src/
 ├── env.ts               Settings checked with Zod
 └── proxy.ts             CSP nonce per request
 tests/e2e/               Playwright with axe
-deploy/Dockerfile
+deploy/                  Dockerfile; Caddy, compose and scripts for the app server
 ```
+
+## 🚀 Staging
+
+Every merge to `main` that changes this app is published to GHCR for amd64 and arm64 and deployed to the app server, with Caddy in front for HTTPS. See [deploy/README.md](deploy/README.md).
