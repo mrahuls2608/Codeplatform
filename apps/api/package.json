@@ -20,7 +20,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "start": "node dist/server.js",
     "start:tasks": "node dist/tasks.js",
     "db:generate": "drizzle-kit generate",
@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.1.0",
+    "@node-rs/argon2": "2.2.2",
     "cookie-parser": "1.4.7",
     "drizzle-orm": "0.45.4",
     "express": "5.3.0",
