@@ -1,0 +1,64 @@
+# The API on the app server: PostgreSQL, migrations, the API and scheduled tasks.
+# deploy.sh runs it from /srv/codeplatform/api with the settings in .env there.
+name: codeplatform-server-api
+
+x-api: &api
+  image: ${API_IMAGE:-ghcr.io/mrahuls2608/codeplatform-api:main}
+  env_file: .env
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: codeplatform
+      POSTGRES_DB: codeplatform
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U codeplatform -d codeplatform']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [internal]
+
+  # Runs once per deploy, before the new API starts.
+  migrate:
+    <<: *api
+    command: ['node', 'dist/db/migrate.js']
+    restart: 'no'
+    profiles: [migrate]
+    networks: [internal]
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    networks: [internal, edge]
+    # Only the judge server reaches the API directly, over the private network.
+    # Caddy reaches it on the edge network. Never bind this to a public address.
+    ports:
+      - '${API_PRIVATE_BIND:-127.0.0.1}:4000:4000'
+
+  tasks:
+    <<: *api
+    command: ['node', '--enable-source-maps', 'dist/tasks.js']
+    restart: unless-stopped
+    # The image's health check calls the API port, which tasks don't open.
+    healthcheck:
+      disable: true
+    networks: [internal]
+
+networks:
+  internal: {}
+  # Shared with Caddy. Created by deploy.sh with a fixed range, so the API
+  # can trust X-Forwarded-For from that range only (TRUST_PROXY).
+  edge:
+    name: codeplatform-edge
+    external: true
+
+volumes:
+  postgres-data:
