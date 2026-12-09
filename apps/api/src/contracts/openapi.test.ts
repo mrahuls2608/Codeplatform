@@ -6,8 +6,15 @@ import { buildOpenApiDocument } from './openapi.js';
 describe('OpenAPI document', () => {
   const document = buildOpenApiDocument();
 
-  test('describes the health endpoints and the shared Error schema', () => {
-    expect(Object.keys(document.paths ?? {})).toEqual(['/healthz', '/readyz']);
+  test('describes the health and account endpoints and the shared Error schema', () => {
+    expect(Object.keys(document.paths ?? {})).toEqual([
+      '/healthz',
+      '/readyz',
+      '/api/v1/auth/register',
+      '/api/v1/auth/login',
+      '/api/v1/auth/logout',
+      '/api/v1/auth/me',
+    ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });
 
