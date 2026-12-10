@@ -136,7 +136,7 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Sign up, sign out and sign in through the real API
+      - name: Accounts and email links through the real API
         run: pnpm exec playwright test -c playwright.fullstack.config.ts
 
       - name: API log
