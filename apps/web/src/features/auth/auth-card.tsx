@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** The narrow, centred panel around the sign-in and sign-up forms. */
+/** The narrow, centred panel around the account forms. */
 export function AuthCard({
   title,
   intro,
@@ -9,7 +9,7 @@ export function AuthCard({
 }: {
   title: string;
   intro?: ReactNode;
-  footer: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -19,7 +19,7 @@ export function AuthCard({
         {intro && <p className="text-body text-muted">{intro}</p>}
       </div>
       <div className="rounded-panel border border-line bg-surface p-6">{children}</div>
-      <p className="text-center text-compact text-muted">{footer}</p>
+      {footer && <p className="text-center text-compact text-muted">{footer}</p>}
     </div>
   );
 }

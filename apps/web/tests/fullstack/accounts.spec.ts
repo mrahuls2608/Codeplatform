@@ -5,8 +5,9 @@ import { newPerson, password, signIn, signOut, signUp } from '../support/auth';
  * One journey through the real API and PostgreSQL. The detailed cases run
  * against the fake API in tests/e2e/auth.spec.ts.
  *
- * The API allows 5 sign-up requests an hour from one address and this file
- * makes 4, so run it against a fresh database (CI does).
+ * The API allows 5 sign-up requests an hour from one address. This file
+ * makes 4 and email-links.spec.ts 1, so run them against a fresh database
+ * (CI does).
  */
 test('sign up, sign out and sign in again through the real API', async ({ page }) => {
   const person = await signUp(page);

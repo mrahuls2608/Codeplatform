@@ -1,10 +1,10 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api-client';
 import { waitMessage, type FieldErrors } from './rules';
 
-export type FormProblem = { title: string; text?: string };
+export type FormProblem = { title: string; text?: ReactNode };
 
 type Options<K extends string> = {
   initial: Record<K, string>;
@@ -27,7 +27,7 @@ type Options<K extends string> = {
 };
 
 /**
- * State for the sign-in and sign-up forms (docs/ui-guidelines.md, section 5):
+ * State for the account forms (sign in, sign up, forgot and reset password) (docs/ui-guidelines.md, section 5):
  * check a field when the person leaves it, everything on submit, move focus
  * to the first error, and keep what they typed when something goes wrong.
  */
@@ -67,9 +67,15 @@ export function useAuthForm<K extends string>({
           setErrors((e) => without(e, name));
         }
       },
-      onBlur: () => {
+      onBlur: (e: { relatedTarget: EventTarget | null }) => {
         // Empty fields are only reported on submit, so tabbing past is quiet.
         if (values[name] === '') return;
+        // Heading for the submit button: the submit checks everything. An
+        // error shown now would push the button down mid-click, and the
+        // click would miss it.
+        if (e.relatedTarget instanceof HTMLButtonElement && e.relatedTarget.type === 'submit') {
+          return;
+        }
         const message = checkField(name, values[name]);
         setErrors((e) => (message ? { ...e, [name]: message } : without(e, name)));
       },

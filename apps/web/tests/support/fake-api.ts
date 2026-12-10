@@ -5,17 +5,51 @@
  * API. Run with `node tests/support/fake-api.ts`; listens on FAKE_API_PORT.
  *
  * Special emails make hard-to-reach answers easy to test:
- * - limited@example.com → 429 with Retry-After: 754
+ * - limited@example.com → 429 with Retry-After: 754 (sign in, forgot password)
+ *
+ * Emails aren't sent. `GET /__fake/links?email=` returns the newest verify
+ * and reset tokens for an address, so tests can open the links.
  */
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
-type User = { id: string; username: string; email: string; password: string; createdAt: string };
+type User = {
+  id: string;
+  username: string;
+  email: string;
+  password: string;
+  verified: boolean;
+  createdAt: string;
+};
+type Purpose = 'verify' | 'reset';
 
 const port = Number(process.env.FAKE_API_PORT ?? 3101);
 const users = new Map<string, User>();
 const sessions = new Map<string, User>();
 const cookieName = '__Host-session';
+/** token → who and what it's for; deleted when used, like the real API. */
+const tokens = new Map<string, { email: string; purpose: Purpose }>();
+const newest = new Map<string, Partial<Record<Purpose, string>>>();
+const clearCookie = `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+
+function newToken(email: string, purpose: Purpose): void {
+  // A new link replaces the older one.
+  const old = newest.get(email)?.[purpose];
+  if (old) tokens.delete(old);
+  const token = randomBytes(32).toString('base64url');
+  tokens.set(token, { email, purpose });
+  newest.set(email, { ...newest.get(email), [purpose]: token });
+}
+
+function useToken(token: string, purpose: Purpose): User | undefined {
+  const found = tokens.get(token);
+  if (!found || found.purpose !== purpose) return undefined;
+  tokens.delete(token);
+  return users.get(found.email);
+}
+
+const badToken = (res: ServerResponse) =>
+  fail(res, 400, 'BAD_TOKEN', 'This link has expired or was already used. Ask for a new one.');
 
 function send(
   res: ServerResponse,
@@ -97,9 +131,11 @@ createServer((req, res) => {
           username,
           email,
           password,
+          verified: false,
           createdAt: new Date().toISOString(),
         };
         users.set(email, user);
+        newToken(email, 'verify');
         return send(res, 201, toUser(user), { 'Set-Cookie': startSession(user) });
       }
 
@@ -122,9 +158,7 @@ createServer((req, res) => {
         if (!match || !sessions.delete(match[1]!)) {
           return fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.');
         }
-        return send(res, 204, undefined, {
-          'Set-Cookie': `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT`,
-        });
+        return send(res, 204, undefined, { 'Set-Cookie': clearCookie });
       }
 
       case 'GET /api/v1/auth/me': {
@@ -135,11 +169,62 @@ createServer((req, res) => {
           200,
           {
             user: toUser(user),
-            emails: [{ email: user.email, isPrimary: true, verified: false }],
+            emails: [{ email: user.email, isPrimary: true, verified: user.verified }],
             workspaces: [],
           },
           { 'Cache-Control': 'no-store' },
         );
+      }
+
+      case 'POST /api/v1/auth/emails/verify': {
+        const user = useToken(str((await readBody(req)).token), 'verify');
+        if (!user) return badToken(res);
+        user.verified = true;
+        return send(res, 200, { email: user.email, isPrimary: true, verified: true });
+      }
+
+      case 'POST /api/v1/auth/emails/resend': {
+        const user = sessionUser(req);
+        if (!user) return fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.');
+        const email = str((await readBody(req)).email)
+          .trim()
+          .toLowerCase();
+        if (email !== user.email) return fail(res, 404, 'NOT_FOUND', 'Not found.');
+        if (!user.verified) newToken(email, 'verify');
+        return send(res, 202);
+      }
+
+      case 'POST /api/v1/auth/password/forgot': {
+        const email = str((await readBody(req)).email)
+          .trim()
+          .toLowerCase();
+        if (email === 'limited@example.com') {
+          res.setHeader('Retry-After', '754');
+          return fail(res, 429, 'TOO_MANY_REQUESTS', 'Too many requests. Try again later.');
+        }
+        if (users.has(email)) newToken(email, 'reset');
+        return send(res, 202);
+      }
+
+      case 'POST /api/v1/auth/password/reset': {
+        const body = await readBody(req);
+        const password = str(body.password);
+        if ([...password].length < 10) {
+          return fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+            fields: { password: 'Use at least 10 characters.' },
+          });
+        }
+        const user = useToken(str(body.token), 'reset');
+        if (!user) return badToken(res);
+        user.password = password;
+        user.verified = true;
+        for (const [token, owner] of sessions) if (owner === user) sessions.delete(token);
+        return send(res, 204, undefined, { 'Set-Cookie': clearCookie });
+      }
+
+      case 'GET /__fake/links': {
+        const email = new URL(req.url ?? '', 'http://fake').searchParams.get('email') ?? '';
+        return send(res, 200, newest.get(email.toLowerCase()) ?? {});
       }
 
       default:

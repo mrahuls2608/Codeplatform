@@ -5,11 +5,13 @@ import { AuthCard } from '@/features/auth/auth-card';
 import { getCurrentUser } from '@/features/auth/current-user';
 import { authHref, safeReturnTo } from '@/features/auth/return-to';
 import { SignInForm } from '@/features/auth/sign-in-form';
+import { Notice } from '@/ui/notice';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
 export default async function SignInPage({ searchParams }: PageProps<'/signin'>) {
-  const returnTo = safeReturnTo((await searchParams).returnTo);
+  const params = await searchParams;
+  const returnTo = safeReturnTo(params.returnTo);
   if (await getCurrentUser()) redirect(returnTo);
 
   return (
@@ -22,6 +24,13 @@ export default async function SignInPage({ searchParams }: PageProps<'/signin'>)
         </>
       }
     >
+      {params.reset === '1' && (
+        <div role="status" className="mb-4">
+          <Notice tone="success" title="Password changed">
+            Sign in with your new password. You were signed out everywhere else.
+          </Notice>
+        </div>
+      )}
       <SignInForm returnTo={returnTo} />
     </AuthCard>
   );

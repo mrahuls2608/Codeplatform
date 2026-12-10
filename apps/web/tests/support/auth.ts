@@ -31,3 +31,14 @@ export async function signOut(page: Page, username: string) {
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
 }
+
+/**
+ * The newest verify and reset tokens the fake API made for an address, in
+ * place of reading the email (tests/support/fake-api.ts).
+ */
+export async function fakeLinks(page: Page, email: string) {
+  const response = await page.request.get(
+    `http://127.0.0.1:3101/__fake/links?email=${encodeURIComponent(email)}`,
+  );
+  return (await response.json()) as { verify?: string; reset?: string };
+}

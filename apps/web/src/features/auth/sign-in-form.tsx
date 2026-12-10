@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { createApiClient } from '@/lib/api-client';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
@@ -38,9 +39,14 @@ export function SignInForm({ returnTo }: { returnTo: string }) {
         <Field label="Email" error={form.errors.email}>
           <TextInput {...form.field('email')} type="email" autoComplete="email" inputMode="email" />
         </Field>
-        <Field label="Password" error={form.errors.password}>
-          <PasswordInput {...form.field('password')} autoComplete="current-password" />
-        </Field>
+        <div className="flex flex-col gap-2">
+          <Field label="Password" error={form.errors.password}>
+            <PasswordInput {...form.field('password')} autoComplete="current-password" />
+          </Field>
+          <Link href="/forgot-password" className="self-end text-compact">
+            Forgot password?
+          </Link>
+        </div>
         <Button type="submit" variant="primary" loading={form.submitting} className="w-full">
           Sign in
         </Button>
