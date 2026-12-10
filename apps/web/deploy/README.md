@@ -21,13 +21,13 @@ flowchart LR
   J[⚖️ Judge server] -.->|"private network, later"| A
 ```
 
-|                 | Web app (`apps/web/deploy`)      | API (`apps/api/deploy`)                                                                       |
-| --------------- | -------------------------------- | --------------------------------------------------------------------------------------------- |
-| Compose project | `codeplatform-server-web`        | `codeplatform-server-api`                                                                     |
-| Containers      | `caddy`, `web`                   | `postgres`, `api`, `tasks`, `migrate` (once per deploy)                                       |
-| Server folder   | `/srv/codeplatform/web`          | `/srv/codeplatform/api`                                                                       |
-| Public ports    | 80, 443 (Caddy only)             | None. The API binds to `API_PRIVATE_BIND` (127.0.0.1 for now)                                 |
-| Settings        | `.env` from `server.env.example` | `.env` from `.env.example`, with a random database password; add the email settings (step 4b) |
+|                 | Web app (`apps/web/deploy`)      | API (`apps/api/deploy`)                                                                                                                     |
+| --------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compose project | `codeplatform-server-web`        | `codeplatform-server-api`                                                                                                                   |
+| Containers      | `caddy`, `web`                   | `postgres`, `api`, `tasks`, `migrate` (once per deploy)                                                                                     |
+| Server folder   | `/srv/codeplatform/web`          | `/srv/codeplatform/api`                                                                                                                     |
+| Public ports    | 80, 443 (Caddy only)             | None. The API binds to `API_PRIVATE_BIND` (127.0.0.1 for now)                                                                               |
+| Settings        | `.env` from `server.env.example` | `.env` from `.env.example`, with a random database password; add the email settings (step 4b) and, if you like, Google and GitHub (step 4c) |
 
 The two projects meet only on the `codeplatform-edge` Docker network (172.30.0.0/24). The API trusts `X-Forwarded-For` from that range only.
 
@@ -90,6 +90,25 @@ EMAIL_FROM=CodePlatform <you@gmail.com>
 ```
 
 Gmail allows about 500 emails a day and always sends from the Google address. To send from your own domain later, change only these two lines to another SMTP provider (for example Brevo: `smtp://login:key@smtp-relay.brevo.com:587`).
+
+**4c. Google and GitHub sign-in (optional).** Each button appears once its two lines are in `/srv/codeplatform/api/.env`. Both are free. Replace `staging.example.com` with your domain.
+
+_Google_ ([Google Cloud Console](https://console.cloud.google.com/)):
+
+1. Create a project, then **APIs & Services → OAuth consent screen**: External, app name `CodePlatform`, your support email, scopes `openid`, `email` and `profile` only.
+2. **Credentials → Create credentials → OAuth client ID** → Web application.
+3. Authorized redirect URI: `https://staging.example.com/api/v1/auth/oauth/google/callback`
+4. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+While the consent screen is in _Testing_, only the test users you list can sign in; press **Publish app** when you're ready for everyone (basic scopes need no Google review).
+
+_GitHub_ (your profile → **Settings → Developer settings → OAuth Apps → New OAuth App**):
+
+1. Homepage URL: `https://staging.example.com`
+2. Authorization callback URL: `https://staging.example.com/api/v1/auth/oauth/github/callback`
+3. **Generate a new client secret**, then copy both into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+
+If the API is already running, rerun the latest `API` workflow on `main` so it starts again with the new settings (a plain restart keeps the old ones). Each environment (staging, production) needs its own apps, because the callback address must match exactly.
 
 **5. GitHub settings** (Settings → Secrets and variables → Actions):
 

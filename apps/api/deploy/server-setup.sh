@@ -39,5 +39,6 @@ else
   chmod 600 "$DIR/.env"
   echo "Wrote $DIR/.env with a new database password."
   echo "Next: set SMTP_URL and EMAIL_FROM in $DIR/.env (see the comments there)."
+  echo "Optional: GOOGLE_* and GITHUB_* turn on those sign-in buttons."
 fi
 printf '\033[1;32m✔ API folder ready.\033[0m The next deploy from GitHub Actions starts it.\n'
