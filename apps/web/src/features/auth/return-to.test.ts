@@ -29,6 +29,8 @@ describe('safeReturnTo', () => {
   test('never returns to the sign-in or sign-up page', () => {
     expect(safeReturnTo('/signin')).toBe('/');
     expect(safeReturnTo('/signup?returnTo=/x')).toBe('/');
+    expect(safeReturnTo('/forgot-password')).toBe('/');
+    expect(safeReturnTo('/reset-password?token=abc')).toBe('/');
   });
 
   test('normalises dot segments without leaving the site', () => {

@@ -2,11 +2,13 @@ import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { AccountArea } from '@/features/auth/account-area';
 import { getCurrentUser } from '@/features/auth/current-user';
+import { VerifyBanner } from '@/features/auth/verify-banner';
 import { ThemeSwitcher } from '@/ui/theme-switcher';
 
 /** Site style: clean and quiet pages for reading and managing. */
 export default async function SiteLayout({ children }: { children: ReactNode }) {
   const me = await getCurrentUser();
+  const unverified = me?.emails.find((e) => e.isPrimary && !e.verified)?.email;
 
   return (
     <div data-style="site" className="flex min-h-dvh flex-col bg-bg text-text">
@@ -27,6 +29,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </Suspense>
         </div>
       </header>
+      {unverified && (
+        <Suspense>
+          <VerifyBanner email={unverified} />
+        </Suspense>
+      )}
       <main id="main" className="mx-auto w-full max-w-page flex-1 px-4 py-8 md:px-6">
         {children}
       </main>

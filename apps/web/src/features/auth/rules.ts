@@ -6,6 +6,8 @@
 
 export type SignUpValues = { username: string; email: string; password: string };
 export type SignInValues = { email: string; password: string };
+export type ForgotValues = { email: string };
+export type ResetValues = { password: string };
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
 
 const usernamePattern = /^[A-Za-z][A-Za-z0-9_-]{2,19}$/;
@@ -55,6 +57,14 @@ export function checkSignIn(values: SignInValues): FieldErrors<keyof SignInValue
     email: checkEmail(values.email),
     password: checkCurrentPassword(values.password),
   });
+}
+
+export function checkForgot(values: ForgotValues): FieldErrors<keyof ForgotValues> {
+  return withoutEmpty({ email: checkEmail(values.email) });
+}
+
+export function checkReset(values: ResetValues): FieldErrors<keyof ResetValues> {
+  return withoutEmpty({ password: checkNewPassword(values.password) });
 }
 
 function withoutEmpty<K extends string>(errors: Record<K, string | undefined>): FieldErrors<K> {
