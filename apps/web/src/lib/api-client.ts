@@ -86,7 +86,10 @@ export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiC
 
     let data: unknown;
     try {
-      data = await response.json();
+      const text = await response.text();
+      // 202 Accepted and similar replies can come with no body at all.
+      if (text === '' && response.ok) return undefined as T;
+      data = JSON.parse(text);
     } catch {
       throw new ApiError(response.status, 'BAD_RESPONSE', 'The server sent an unexpected reply.');
     }

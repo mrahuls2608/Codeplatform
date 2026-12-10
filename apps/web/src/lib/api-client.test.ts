@@ -93,4 +93,20 @@ describe('API client', () => {
     expect(init.body).toBeUndefined();
     expect(init.headers).not.toHaveProperty('Content-Type');
   });
+
+  test('accepts a success reply with no body, such as 202 Accepted', async () => {
+    const api = createApiClient({
+      fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 202 })),
+    });
+    await expect(
+      api.post('/api/v1/auth/password/forgot', { email: 'a@example.com' }),
+    ).resolves.toBeUndefined();
+  });
+
+  test('still refuses an error reply with no body', async () => {
+    const api = createApiClient({
+      fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 502 })),
+    });
+    await expect(api.get('/healthz')).rejects.toMatchObject({ code: 'BAD_RESPONSE', status: 502 });
+  });
 });

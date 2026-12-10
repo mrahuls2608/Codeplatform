@@ -77,6 +77,17 @@ test.describe('sign up', () => {
     await expect(error).toBeHidden();
   });
 
+  test('clicking the button straight from a bad field still submits the form', async ({ page }) => {
+    // The field's error must not push the button away from under the click.
+    await page.goto('/signup');
+    await page.getByLabel('Username').fill('ravi');
+    await page.getByRole('textbox', { name: 'Email' }).fill('ravi@example.com');
+    await page.getByLabel('Password', { exact: true }).fill('short');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText('Use at least 10 characters.')).toBeVisible();
+    await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
+  });
+
   test('tabbing past an empty field stays quiet', async ({ page }) => {
     await page.goto('/signup');
     await page.getByLabel('Username').focus();
