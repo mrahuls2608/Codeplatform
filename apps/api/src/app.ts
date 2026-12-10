@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Config } from './config.js';
 import type { DatabaseHandle } from './db/client.js';
+import type { Mailer } from './email/mailer.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { requireSameOrigin } from './http/origin.js';
 import { rateLimit } from './http/rate-limit.js';
@@ -21,13 +22,14 @@ export type AppDependencies = {
   config: Pick<Config, 'appOrigin' | 'trustProxy'>;
   database: DatabaseHandle;
   logger: Logger;
+  mailer: Mailer;
 };
 
 /**
  * Builds the Express app without listening, so tests can call it directly.
  * Order matters: request ID and logs first, the one error handler last.
  */
-export function createApp({ config, database, logger }: AppDependencies): Express {
+export function createApp({ config, database, logger, mailer }: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -86,7 +88,7 @@ export function createApp({ config, database, logger }: AppDependencies): Expres
       keyOf: (req) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`),
     }),
   );
-  api.use(authRoutes(database.db));
+  api.use(authRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);
 

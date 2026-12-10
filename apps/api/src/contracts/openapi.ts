@@ -1,6 +1,15 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
-import { loginBodySchema, meSchema, registerBodySchema, userSchema } from './auth.js';
+import {
+  emailBodySchema,
+  loginBodySchema,
+  meSchema,
+  registerBodySchema,
+  resetPasswordBodySchema,
+  userEmailSchema,
+  userSchema,
+  verifyEmailBodySchema,
+} from './auth.js';
 import { errorBodySchema } from './errors.js';
 import { healthSchema, readinessSchema } from './health.js';
 
@@ -103,6 +112,76 @@ export function buildOpenApiDocument() {
     responses: {
       200: { description: 'Signed in', content: json(meSchema) },
       401: error('NOT_SIGNED_IN'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/emails/verify',
+    tags: ['Email links'],
+    summary: 'Verify an email with the token from its link',
+    request: { body: { content: json(verifyEmailBodySchema) } },
+    responses: {
+      200: { description: 'Verified', content: json(userEmailSchema) },
+      400: error('BAD_TOKEN when the link is unknown, used or expired; VALIDATION_FAILED'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/emails/resend',
+    tags: ['Email links'],
+    summary: 'Send a new verification link to one of your emails',
+    security: [{ [session.name]: [] }],
+    request: { body: { content: json(emailBodySchema) } },
+    responses: {
+      202: { description: 'Sent, or already verified' },
+      401: error('NOT_SIGNED_IN'),
+      404: error("NOT_FOUND when the email isn't on your account"),
+      429: error('TOO_MANY_REQUESTS: 5 emails an hour per person'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/emails',
+    tags: ['Email links'],
+    summary: 'Add an email to your account and send it a verification link',
+    security: [{ [session.name]: [] }],
+    request: { body: { content: json(emailBodySchema) } },
+    responses: {
+      201: { description: 'Added, unverified', content: json(userEmailSchema) },
+      400: error('VALIDATION_FAILED, including more than 5 emails'),
+      401: error('NOT_SIGNED_IN'),
+      409: error('EMAIL_TAKEN'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/password/forgot',
+    tags: ['Email links'],
+    summary: 'Email a password reset link, if the address has an account',
+    request: { body: { content: json(emailBodySchema) } },
+    responses: {
+      202: { description: 'Always, whether or not the address has an account' },
+      400: error('VALIDATION_FAILED'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/password/reset',
+    tags: ['Email links'],
+    summary: 'Set a new password with the token from the reset link; ends every session',
+    request: { body: { content: json(resetPasswordBodySchema) } },
+    responses: {
+      204: { description: 'Password changed; every session ended; clears the session cookie' },
+      400: error('BAD_TOKEN, or VALIDATION_FAILED with the password rule'),
+      429: error('TOO_MANY_REQUESTS'),
     },
   });
 

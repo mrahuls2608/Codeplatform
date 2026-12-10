@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { healthSchema, readinessSchema } from '../../src/contracts/health.js';
 import { createDatabase } from '../../src/db/client.js';
+import { createMemoryMailer } from '../../src/email/mailer.js';
 import { silentLogger, testOrigin, useTestApp } from '../support/test-app.js';
 
 describe('health checks', () => {
@@ -27,6 +28,7 @@ describe('health checks', () => {
       config: { appOrigin: testOrigin, trustProxy: 'loopback' },
       database: down,
       logger: silentLogger,
+      mailer: createMemoryMailer(),
     });
 
     test('/readyz returns 503 and names the database', async () => {

@@ -62,5 +62,22 @@ export const loginBodySchema = z
   })
   .meta({ id: 'LoginBody' });
 
+const token = z
+  .string({ error: 'The link is missing its code.' })
+  .min(1, 'The link is missing its code.')
+  .max(100, 'This link is not valid.');
+
+export const emailBodySchema = z.strictObject({ email }).meta({ id: 'EmailBody' });
+
+export const verifyEmailBodySchema = z.strictObject({ token }).meta({ id: 'VerifyEmailBody' });
+
+export const resetPasswordBodySchema = z
+  .strictObject({
+    token,
+    password: z.string({ error: 'Choose a password.' }),
+  })
+  .meta({ id: 'ResetPasswordBody' });
+
 export type User = z.infer<typeof userSchema>;
 export type Me = z.infer<typeof meSchema>;
+export type UserEmail = z.infer<typeof userEmailSchema>;
