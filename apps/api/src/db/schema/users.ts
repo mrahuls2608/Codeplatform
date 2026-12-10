@@ -83,3 +83,30 @@ export const sessions = pgTable(
   },
   (t) => [primaryKey({ columns: [t.tokenHash] }), index('sessions_user_idx').on(t.userId)],
 );
+
+export const emailTokenPurposes = ['VERIFY', 'RESET'] as const;
+export type EmailTokenPurpose = (typeof emailTokenPurposes)[number];
+
+/**
+ * Links sent by email (docs/security.md, section 5): random, stored only as a
+ * SHA-256 hash, single use. VERIFY proves an address; RESET sets a password.
+ */
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    tokenHash: bytea().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    email: text().notNull(),
+    purpose: text({ enum: emailTokenPurposes }).notNull(),
+    expiresAt: time().notNull(),
+    usedAt: time(),
+    createdAt: time().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tokenHash] }),
+    index('email_tokens_user_idx').on(t.userId, t.purpose),
+    check('email_tokens_purpose_check', sql`${t.purpose} IN ('VERIFY','RESET')`),
+  ],
+);

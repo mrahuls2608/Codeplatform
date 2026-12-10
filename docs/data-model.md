@@ -86,8 +86,10 @@ CREATE TABLE email_tokens (
   email      text NOT NULL,
   purpose    text NOT NULL CHECK (purpose IN ('VERIFY','RESET')),
   expires_at timestamptz NOT NULL,
-  used_at    timestamptz
+  used_at    timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX email_tokens_user_idx ON email_tokens (user_id, purpose);
 
 CREATE TABLE workspaces (
   id               uuid PRIMARY KEY DEFAULT uuidv7(),

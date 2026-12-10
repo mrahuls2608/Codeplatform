@@ -2,6 +2,7 @@ import { afterAll, inject } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { errorBodySchema, type ErrorCode } from '../../src/contracts/errors.js';
 import { createDatabase, type DatabaseHandle } from '../../src/db/client.js';
+import { createMemoryMailer } from '../../src/email/mailer.js';
 import { createLogger } from '../../src/logger.js';
 
 export const testOrigin = 'http://localhost:3000';
@@ -17,12 +18,14 @@ export function useTestDatabase(): DatabaseHandle {
 /** The real app wired to the test database. */
 export function useTestApp() {
   const database = useTestDatabase();
+  const mailer = createMemoryMailer();
   const app = createApp({
     config: { appOrigin: testOrigin, trustProxy: 'loopback' },
     database,
     logger: silentLogger,
+    mailer,
   });
-  return { app, database };
+  return { app, database, mailer };
 }
 
 /** The error code of a failed response, checked against the Error schema. */

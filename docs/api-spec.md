@@ -54,6 +54,9 @@ Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file, `apps/ap
 | `POST /auth/emails/resend` | User | `{ email }` |
 | `POST /auth/password/forgot` | Public | `{ email }` → always 202 |
 | `POST /auth/password/reset` | Public | `{ token, password }` |
+| `PATCH /users/me` | User | Username, time zone, primary email |
+| `DELETE /users/me` | User | Needs the password or a recent provider sign-in |
+| `GET /users/:username` | Public | Public profile |
 
 Rules for sign-up and sign-in:
 
@@ -63,10 +66,19 @@ Rules for sign-up and sign-in:
 | `email` | Trimmed and stored in lower case, at most 254 characters, unique |
 | `password` | See docs/security.md, section 5 |
 
-Sign-up reports every field problem at once in `error.fields`. A new email starts unverified; the verification email arrives with task 2.2.
-| `PATCH /users/me` | User | Username, time zone, primary email |
-| `DELETE /users/me` | User | Needs the password or a recent provider sign-in |
-| `GET /users/:username` | Public | Public profile |
+Sign-up reports every field problem at once in `error.fields`, and emails a verification link to the new address.
+
+Email links:
+
+| Rule | Value |
+| --- | --- |
+| Link pages | `/verify-email?token=…` and `/reset-password?token=…` on the site; the page needs a click before it calls the API |
+| Lifetime | Verification 24 hours, reset 1 hour; single use; a new link replaces the older unused one |
+| Wrong link | `400 BAD_TOKEN` for unknown, used or expired links, so the page can offer a new one |
+| Resend and add | 5 emails an hour per person (`429`); an address already verified gets `202` and no email |
+| Extra addresses | Up to 5 per person |
+| Forgot password | Always `202`, sent before any lookup; at most 3 reset emails an hour to one address; none for admins, banned or deleted people |
+| Reset | Ends every session, marks that address verified, returns `204` |
 
 ## 3. Contest and company accounts
 

@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import type { Database } from '../../db/client.js';
 import { AppError } from '../../http/errors.js';
 import { sessionCookieName, setSessionCookie } from './cookie.js';
+import { hasVerifiedEmail } from './email-links.service.js';
 import { findSession, type SessionUser } from './sessions.js';
 
 declare global {
@@ -49,4 +50,18 @@ export const requireUser: RequestHandler = (req, _res, next) => {
 export function currentUser(req: { user?: SessionUser }): SessionUser {
   if (!req.user) throw new AppError('NOT_SIGNED_IN', 'Sign in to continue.');
   return req.user;
+}
+
+/**
+ * 403 EMAIL_NOT_VERIFIED unless the person has a verified address. For chat,
+ * question proposals and organization accounts (AUTH-4, AC-AUTH-4.1). Use
+ * after requireUser.
+ */
+export function requireVerifiedEmail(db: Database): RequestHandler {
+  return async (req, _res, next) => {
+    if (!(await hasVerifiedEmail(db, currentUser(req).id))) {
+      throw new AppError('EMAIL_NOT_VERIFIED', 'Verify your email to continue.');
+    }
+    next();
+  };
 }

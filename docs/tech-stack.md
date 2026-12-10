@@ -94,7 +94,7 @@ Confirm on the real server that every toolchain and `isolate` work on Arm. This 
 | Servers | Oracle Always Free, 2 Arm cores and 12 GB | Free, but not guaranteed |
 | Paid judge server | Any small Linux server, before the first paid event | Monthly |
 | Backups | Object storage outside the app server | Free or very low |
-| Email | Any SMTP provider with a free tier | Free at low volume; not chosen |
+| Email | Gmail SMTP with an app password (staging); any SMTP provider later | Free, about 500 a day; Mailpit catches email locally and in tests |
 | Payments | Razorpay | A fee per payment; needs business verification |
 | Hosted code runner | Not chosen. Compare free limits, terms and all six languages first. | Free tier at first |
 | Code and CI | GitHub and GitHub Actions | Free tier |

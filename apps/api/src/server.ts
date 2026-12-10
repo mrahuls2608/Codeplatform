@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
+import { createSmtpMailer } from './email/mailer.js';
 import { createLogger } from './logger.js';
 
 const shutdownGraceMs = 10_000;
@@ -19,7 +20,8 @@ function start(): void {
 
   const logger = createLogger(config);
   const database = createDatabase({ url: config.databaseUrl, max: config.databasePoolMax });
-  const app = createApp({ config, database, logger });
+  const mailer = createSmtpMailer({ url: config.smtpUrl, from: config.emailFrom });
+  const app = createApp({ config, database, logger, mailer });
 
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port, env: config.env }, 'API listening');
@@ -39,6 +41,7 @@ function start(): void {
     force.unref();
 
     server.close(() => {
+      mailer.close();
       database.close().then(
         () => process.exit(0),
         (error: unknown) => {

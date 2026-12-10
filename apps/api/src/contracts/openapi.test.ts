@@ -14,6 +14,11 @@ describe('OpenAPI document', () => {
       '/api/v1/auth/login',
       '/api/v1/auth/logout',
       '/api/v1/auth/me',
+      '/api/v1/auth/emails/verify',
+      '/api/v1/auth/emails/resend',
+      '/api/v1/auth/emails',
+      '/api/v1/auth/password/forgot',
+      '/api/v1/auth/password/reset',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

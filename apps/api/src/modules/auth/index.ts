@@ -1,3 +1,4 @@
 export { authRoutes } from './auth.routes.js';
-export { loadSession, requireUser, currentUser } from './middleware.js';
+export { loadSession, requireUser, requireVerifiedEmail, currentUser } from './middleware.js';
+export { deleteOldEmailTokens } from './email-tokens.js';
 export { deleteExpiredSessions } from './sessions.js';

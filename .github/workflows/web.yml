@@ -94,6 +94,10 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U codeplatform"
           --health-interval 2s --health-timeout 5s --health-retries 30
+      # Catches the emails the API sends; tests read them at :8025.
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        ports: ['1025:1025', '8025:8025']
     steps:
       - uses: actions/checkout@v5
 
@@ -112,6 +116,8 @@ jobs:
           PORT: 3101
           APP_URL: http://127.0.0.1:3100
           DATABASE_URL: postgres://codeplatform:codeplatform@127.0.0.1:5432/codeplatform
+          SMTP_URL: smtp://127.0.0.1:1025
+          EMAIL_FROM: CodePlatform <no-reply@codeplatform.test>
           LOG_LEVEL: warn
         run: |
           pnpm install --frozen-lockfile
