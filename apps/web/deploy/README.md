@@ -21,13 +21,13 @@ flowchart LR
   J[⚖️ Judge server] -.->|"private network, later"| A
 ```
 
-|                 | Web app (`apps/web/deploy`)      | API (`apps/api/deploy`)                                       |
-| --------------- | -------------------------------- | ------------------------------------------------------------- |
-| Compose project | `codeplatform-server-web`        | `codeplatform-server-api`                                     |
-| Containers      | `caddy`, `web`                   | `postgres`, `api`, `tasks`, `migrate` (once per deploy)       |
-| Server folder   | `/srv/codeplatform/web`          | `/srv/codeplatform/api`                                       |
-| Public ports    | 80, 443 (Caddy only)             | None. The API binds to `API_PRIVATE_BIND` (127.0.0.1 for now) |
-| Settings        | `.env` from `server.env.example` | `.env` from `.env.example`, with a random database password   |
+|                 | Web app (`apps/web/deploy`)      | API (`apps/api/deploy`)                                                                       |
+| --------------- | -------------------------------- | --------------------------------------------------------------------------------------------- |
+| Compose project | `codeplatform-server-web`        | `codeplatform-server-api`                                                                     |
+| Containers      | `caddy`, `web`                   | `postgres`, `api`, `tasks`, `migrate` (once per deploy)                                       |
+| Server folder   | `/srv/codeplatform/web`          | `/srv/codeplatform/api`                                                                       |
+| Public ports    | 80, 443 (Caddy only)             | None. The API binds to `API_PRIVATE_BIND` (127.0.0.1 for now)                                 |
+| Settings        | `.env` from `server.env.example` | `.env` from `.env.example`, with a random database password; add the email settings (step 4b) |
 
 The two projects meet only on the `codeplatform-edge` Docker network (172.30.0.0/24). The API trusts `X-Forwarded-For` from that range only.
 
@@ -76,6 +76,20 @@ sudo bash apps/api/deploy/server-setup.sh --app-url https://staging.example.com
 ```
 
 This installs Docker from its signed repository, turns on security updates and a firewall (SSH, HTTP, HTTPS), creates the `deploy` user with your key, and writes both `.env` files.
+
+**4b. Email.** The API sends sign-up and password reset emails through Gmail's SMTP server, and won't start until these two lines are set in `/srv/codeplatform/api/.env`:
+
+1. Turn on **2-Step Verification** for the Google account that sends the emails.
+2. Create an **app password** at <https://myaccount.google.com/apppasswords> (name it `CodePlatform`). Google shows 16 letters in 4 groups.
+3. Edit the file (`sudo nano /srv/codeplatform/api/.env`):
+
+```bash
+# The @ in the address becomes %40; the app password has no spaces.
+SMTP_URL=smtps://you%40gmail.com:abcdefghijklmnop@smtp.gmail.com:465
+EMAIL_FROM=CodePlatform <you@gmail.com>
+```
+
+Gmail allows about 500 emails a day and always sends from the Google address. To send from your own domain later, change only these two lines to another SMTP provider (for example Brevo: `smtp://login:key@smtp-relay.brevo.com:587`).
 
 **5. GitHub settings** (Settings → Secrets and variables → Actions):
 

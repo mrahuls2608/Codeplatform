@@ -80,7 +80,9 @@ jobs:
             --health-cmd 'pg_isready -U ci' --health-interval 2s postgres:18-alpine
           until [ "$(docker inspect -f '{{.State.Health.Status}}' db)" = healthy ]; do sleep 1; done
 
+          # Production needs a mail server; nothing is sent during the smoke test.
           env_args="-e APP_URL=http://localhost:3000 -e DATABASE_URL=postgres://ci:ci@db:5432/ci"
+          env_args="$env_args -e SMTP_URL=smtp://mail.invalid:1025 -e EMAIL_FROM=ci@codeplatform.test"
           docker run --rm --network smoke $env_args codeplatform-api:ci node dist/db/migrate.js
           docker run -d --name api --network smoke -p 4000:4000 $env_args codeplatform-api:ci
 

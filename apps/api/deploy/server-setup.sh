@@ -38,5 +38,6 @@ else
   chown deploy:deploy "$DIR/.env"
   chmod 600 "$DIR/.env"
   echo "Wrote $DIR/.env with a new database password."
+  echo "Next: set SMTP_URL and EMAIL_FROM in $DIR/.env (see the comments there)."
 fi
 printf '\033[1;32m✔ API folder ready.\033[0m The next deploy from GitHub Actions starts it.\n'
