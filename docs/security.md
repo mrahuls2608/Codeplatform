@@ -62,7 +62,7 @@ Compilation is treated as hostile too, and runs in a limited box.
 | Failed sign-ins | A wrong password and an unknown email get the same answer and take the same time. 5 failures for one email from one address lock that pair for 15 minutes. |
 | Email links | Random, hashed, single use. Verification lasts 24 hours and reset 1 hour. The page needs a click, so email scanners don't use the link. A new link replaces the older unused one. Forgot-password always answers 202 before any lookup, and sends at most 3 emails an hour to one address. |
 | Google and GitHub | Authorization code with PKCE and `state`, plus `nonce` for Google. Only verified provider emails are trusted. |
-| Linking | Automatic only when both sides have verified the same email |
+| Linking | Automatic only when both sides have verified the same email. An account whose email isn't verified here is never linked (the sign-in is refused), so nobody can take it over by registering its address with Google or GitHub first. One Google and one GitHub account per person. The trip keeps `state`, the PKCE verifier and `nonce` in a 10-minute `__Host-oauth` cookie that works once. |
 | Sensitive actions | Deleting an account, starting a transfer and paying need a sign-in from the last 15 minutes |
 | Admins | Two-factor sign-in through Google or GitHub is required by policy; password sign-in is off for admins |
 
