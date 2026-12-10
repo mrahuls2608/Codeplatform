@@ -1,6 +1,11 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import {
+  oauthCompleteBodySchema,
+  oauthCompleteSchema,
+  oauthProviderKeySchema,
+  oauthProvidersSchema,
+  oauthSignupSchema,
   emailBodySchema,
   loginBodySchema,
   meSchema,
@@ -182,6 +187,76 @@ export function buildOpenApiDocument() {
       204: { description: 'Password changed; every session ended; clears the session cookie' },
       400: error('BAD_TOKEN, or VALIDATION_FAILED with the password rule'),
       429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  const providerParam = z.object({
+    provider: oauthProviderKeySchema.meta({ description: 'google or github' }),
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/auth/oauth/providers',
+    tags: ['Google and GitHub'],
+    summary: 'The sign-in providers turned on; buttons for the others are hidden',
+    responses: { 200: { description: 'In button order', content: json(oauthProvidersSchema) } },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/auth/oauth/signup',
+    tags: ['Google and GitHub'],
+    summary: 'The first sign-in waiting for a username (from the __Host-oauth-signup cookie)',
+    responses: {
+      200: { description: 'Who is signing up', content: json(oauthSignupSchema) },
+      400: error('BAD_TOKEN when there is none, or it is over 30 minutes old'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/oauth/complete',
+    tags: ['Google and GitHub'],
+    summary: 'Choose a username and make the account (AC-AUTH-2.1); signs in',
+    request: { body: { content: json(oauthCompleteBodySchema) } },
+    responses: {
+      201: {
+        description: 'Account made; sets the session cookie',
+        content: json(oauthCompleteSchema),
+      },
+      400: error('BAD_TOKEN, or VALIDATION_FAILED with the username rule'),
+      409: error('USERNAME_TAKEN, or EMAIL_TAKEN if the address was registered meanwhile'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/auth/oauth/{provider}',
+    tags: ['Google and GitHub'],
+    summary: 'Start signing in: redirects to the provider. A page link, not a fetch.',
+    request: {
+      params: providerParam,
+      query: z.object({ returnTo: z.string().optional() }),
+    },
+    responses: {
+      303: {
+        description: 'To the provider, or to /signin?error=off|too-many when it is off or overused',
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/auth/oauth/{provider}/callback',
+    tags: ['Google and GitHub'],
+    summary: 'Where the provider sends the person back. Never called by the web app.',
+    request: { params: providerParam },
+    responses: {
+      303: {
+        description:
+          'Signed in → returnTo; new person → /signup/finish; otherwise → /signin?error=cancelled|expired|failed|no-email|email-in-use|other-account|banned|unavailable|too-many',
+      },
     },
   });
 

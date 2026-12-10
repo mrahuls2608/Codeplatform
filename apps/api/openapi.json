@@ -318,6 +318,92 @@
           "password"
         ],
         "additionalProperties": false
+      },
+      "OAuthProviders": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "google",
+                    "github"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "description": "The sign-in providers turned on, in button order."
+      },
+      "OAuthSignup": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "GOOGLE",
+              "GITHUB"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "suggestedUsername": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "email",
+          "suggestedUsername"
+        ],
+        "description": "A first sign-in waiting for a username."
+      },
+      "OAuthComplete": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "returnTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "returnTo"
+        ]
+      },
+      "OAuthCompleteBody": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
@@ -832,6 +918,181 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oauth/providers": {
+      "get": {
+        "tags": [
+          "Google and GitHub"
+        ],
+        "summary": "The sign-in providers turned on; buttons for the others are hidden",
+        "responses": {
+          "200": {
+            "description": "In button order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthProviders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oauth/signup": {
+      "get": {
+        "tags": [
+          "Google and GitHub"
+        ],
+        "summary": "The first sign-in waiting for a username (from the __Host-oauth-signup cookie)",
+        "responses": {
+          "200": {
+            "description": "Who is signing up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSignup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_TOKEN when there is none, or it is over 30 minutes old",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oauth/complete": {
+      "post": {
+        "tags": [
+          "Google and GitHub"
+        ],
+        "summary": "Choose a username and make the account (AC-AUTH-2.1); signs in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthCompleteBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account made; sets the session cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthComplete"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_TOKEN, or VALIDATION_FAILED with the username rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "USERNAME_TAKEN, or EMAIL_TAKEN if the address was registered meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "TOO_MANY_REQUESTS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oauth/{provider}": {
+      "get": {
+        "tags": [
+          "Google and GitHub"
+        ],
+        "summary": "Start signing in: redirects to the provider. A page link, not a fetch.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github"
+              ],
+              "description": "google or github"
+            },
+            "required": true,
+            "description": "google or github",
+            "name": "provider",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "returnTo",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the provider, or to /signin?error=off|too-many when it is off or overused"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oauth/{provider}/callback": {
+      "get": {
+        "tags": [
+          "Google and GitHub"
+        ],
+        "summary": "Where the provider sends the person back. Never called by the web app.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github"
+              ],
+              "description": "google or github"
+            },
+            "required": true,
+            "description": "google or github",
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Signed in → returnTo; new person → /signup/finish; otherwise → /signin?error=cancelled|expired|failed|no-email|email-in-use|other-account|banned|unavailable|too-many"
           }
         }
       }
