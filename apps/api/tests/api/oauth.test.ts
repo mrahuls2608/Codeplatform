@@ -397,7 +397,6 @@ describe('Google and GitHub sign-in', () => {
   describe('an email that is already on an account (AC-AUTH-2.2)', () => {
     test('verified on both sides: connects and signs in to that account, no second account', async () => {
       const person = await passwordAccount({ verified: true });
-      const before = await db.select({ n: sql<number>`count(*)::int` }).from(users);
 
       const { res } = await trip(
         'github',
@@ -414,8 +413,14 @@ describe('Google and GitHub sign-in', () => {
         person.username,
       );
 
-      const after = await db.select({ n: sql<number>`count(*)::int` }).from(users);
-      expect(after[0]!.n).toBe(before[0]!.n);
+      // No second account: the address still belongs to one person, and no sign-up waits.
+      const owners = await db.select().from(userEmails).where(eq(userEmails.email, person.email));
+      expect(owners.map((o) => o.userId)).toEqual([person.id]);
+      const waiting = await db
+        .select()
+        .from(oauthSignups)
+        .where(eq(oauthSignups.email, person.email));
+      expect(waiting).toEqual([]);
       const links = await db
         .select()
         .from(oauthIdentities)
