@@ -18,6 +18,12 @@ const configSchema = z.object({
   SMTP_URL: blankAsMissing(z.url({ protocol: /^smtps?$/, error: 'Use smtp:// or smtps://' })),
   /** The sender people see, such as `CodePlatform <you@gmail.com>`. */
   EMAIL_FROM: blankAsMissing(z.string().trim().min(3).max(200)),
+  /** Google sign-in. Set both or neither; without them the button is hidden. */
+  GOOGLE_CLIENT_ID: blankAsMissing(z.string().trim().min(1).max(300)),
+  GOOGLE_CLIENT_SECRET: blankAsMissing(z.string().trim().min(1).max(300)),
+  /** GitHub sign-in. Set both or neither; without them the button is hidden. */
+  GITHUB_CLIENT_ID: blankAsMissing(z.string().trim().min(1).max(300)),
+  GITHUB_CLIENT_SECRET: blankAsMissing(z.string().trim().min(1).max(300)),
 });
 
 /** Local default: Mailpit from compose.yml catches every email (http://localhost:8025). */
@@ -34,7 +40,11 @@ export type Config = Readonly<{
   trustProxy: string;
   smtpUrl: string;
   emailFrom: string;
+  /** Only the providers whose ID and secret are both set. */
+  oauth: Readonly<{ google: OAuthClient | undefined; github: OAuthClient | undefined }>;
 }>;
+
+export type OAuthClient = Readonly<{ clientId: string; clientSecret: string }>;
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -53,14 +63,29 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError(`Settings are missing or wrong:\n${problems}\nSee .env.example.`);
   }
   const s = parsed.data;
+  const problems: string[] = [];
   // Production must name a real mail server; elsewhere Mailpit is the default.
   if (s.NODE_ENV === 'production') {
-    const missing = (['SMTP_URL', 'EMAIL_FROM'] as const).filter((name) => !s[name]);
-    if (missing.length > 0) {
-      const problems = missing.map((name) => `  - ${name}: required in production`).join('\n');
-      throw new ConfigError(`Settings are missing or wrong:\n${problems}\nSee .env.example.`);
+    for (const name of ['SMTP_URL', 'EMAIL_FROM'] as const) {
+      if (!s[name]) problems.push(`  - ${name}: required in production`);
     }
   }
+  // Half a pair is a mistake, not "off".
+  for (const [id, secret] of [
+    ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+    ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'],
+  ] as const) {
+    if (!s[id] !== !s[secret]) {
+      problems.push(`  - ${s[id] ? secret : id}: set it too, or remove ${s[id] ? id : secret}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new ConfigError(
+      `Settings are missing or wrong:\n${problems.join('\n')}\nSee .env.example.`,
+    );
+  }
+  const client = (clientId?: string, clientSecret?: string) =>
+    clientId && clientSecret ? Object.freeze({ clientId, clientSecret }) : undefined;
   return Object.freeze({
     env: s.NODE_ENV,
     port: s.PORT,
@@ -71,5 +96,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: s.TRUST_PROXY,
     smtpUrl: s.SMTP_URL ?? localSmtpUrl,
     emailFrom: s.EMAIL_FROM ?? localEmailFrom,
+    oauth: Object.freeze({
+      google: client(s.GOOGLE_CLIENT_ID, s.GOOGLE_CLIENT_SECRET),
+      github: client(s.GITHUB_CLIENT_ID, s.GITHUB_CLIENT_SECRET),
+    }),
   });
 }
