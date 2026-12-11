@@ -1,0 +1,107 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { describe, expect, test } from 'vitest';
+import { userSchema } from '../../src/contracts/auth.js';
+import { users } from '../../src/db/schema/index.js';
+import { listRoutes } from '../support/routes.js';
+import { testOrigin, useTestApp } from '../support/test-app.js';
+
+/**
+ * Who may call each endpoint (docs/security.md, section 6; docs/testing.md).
+ * Every route the app has must be listed, so a new endpoint can't ship without
+ * a decision here. Another organization's data (404) joins with workspaces.
+ *
+ * - public: anyone, signed in or not
+ * - user: any signed-in person; guests get 401
+ * - reviewer: reviewers and admins; others 403
+ * - admin: admins only; others 403
+ */
+type Who = 'public' | 'user' | 'reviewer' | 'admin';
+
+const table: Record<string, Who> = {
+  'GET /healthz': 'public',
+  'GET /readyz': 'public',
+
+  'POST /api/v1/auth/register': 'public',
+  'POST /api/v1/auth/login': 'public',
+  'POST /api/v1/auth/logout': 'user',
+  'GET /api/v1/auth/me': 'user',
+  'POST /api/v1/auth/emails/verify': 'public',
+  'POST /api/v1/auth/emails/resend': 'user',
+  'POST /api/v1/auth/emails': 'user',
+  'POST /api/v1/auth/password/forgot': 'public',
+  'POST /api/v1/auth/password/reset': 'public',
+
+  'GET /api/v1/auth/oauth/providers': 'public',
+  'GET /api/v1/auth/oauth/signup': 'public',
+  'POST /api/v1/auth/oauth/complete': 'public',
+  'GET /api/v1/auth/oauth/:provider': 'public',
+  'GET /api/v1/auth/oauth/:provider/callback': 'public',
+
+  'GET /api/v1/admin/users': 'admin',
+  'GET /api/v1/admin/users/:id': 'admin',
+  'PATCH /api/v1/admin/users/:id': 'admin',
+  'GET /api/v1/admin/audit-log': 'admin',
+};
+
+const roles = ['guest', 'USER', 'REVIEWER', 'ADMIN'] as const;
+type Caller = (typeof roles)[number];
+
+/** The status family each caller must get. "ok" means anything but 401 or 403. */
+function expected(who: Who, caller: Caller): 401 | 403 | 'ok' {
+  if (who === 'public') return 'ok';
+  if (caller === 'guest') return 401;
+  if (who === 'user') return 'ok';
+  if (who === 'reviewer') return caller === 'USER' ? 403 : 'ok';
+  return caller === 'ADMIN' ? 'ok' : 403;
+}
+
+describe('permission table', () => {
+  // Its own database: it makes admins.
+  const { app, database } = useTestApp({ ownDatabase: true });
+
+  let ip = 0;
+  const nextIp = () => `192.0.2.${(++ip % 250) + 1}`;
+
+  async function signedIn(role: Exclude<Caller, 'guest'>): Promise<string> {
+    const tag = randomUUID().slice(0, 8);
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Origin', testOrigin)
+      .set('X-Forwarded-For', nextIp())
+      .send({
+        username: `p${tag}`,
+        email: `p${tag}@example.com`,
+        password: 'violet-tram-harbour-42',
+      })
+      .expect(201);
+    const { id } = userSchema.parse(res.body);
+    if (role !== 'USER') await database.db.update(users).set({ role }).where(eq(users.id, id));
+    const header = ([] as string[]).concat(res.headers['set-cookie'] as unknown as string[]);
+    return header.find((h) => h.startsWith('__Host-session='))!.split(';')[0]!;
+  }
+
+  test('lists every route the app answers, and no others', () => {
+    expect(Object.keys(table).sort()).toEqual(listRoutes(app));
+  });
+
+  const filled = (path: string) => path.replace(':provider', 'google').replace(':id', randomUUID());
+
+  test.each(Object.entries(table))('%s is for %s', async (route, who) => {
+    const [method, path] = route.split(' ') as [string, string];
+    for (const caller of roles) {
+      const cookie = caller === 'guest' ? undefined : await signedIn(caller);
+      const agent = request(app);
+      const req = agent[method.toLowerCase() as 'get' | 'post' | 'patch'](filled(path))
+        .set('Origin', testOrigin)
+        .set('X-Forwarded-For', nextIp());
+      if (cookie) req.set('Cookie', cookie);
+      const res = await req.send({});
+
+      const want = expected(who, caller);
+      const got = res.status === 401 || res.status === 403 ? res.status : 'ok';
+      expect({ caller, status: got }).toEqual({ caller, status: want });
+    }
+  });
+});
