@@ -35,7 +35,7 @@ export const meSchema = z
     emails: z.array(userEmailSchema),
     /** How the person can sign in; settings shows these. */
     signIn: z.array(z.enum(['PASSWORD', 'GOOGLE', 'GITHUB'])),
-    /** Contest and company accounts. Always empty until phase 5. */
+    /** Contest and company accounts the person owns or belongs to. */
     workspaces: z.array(workspaceSummarySchema),
   })
   .meta({ id: 'Me', description: 'The signed-in person, their emails and accounts.' });
@@ -111,5 +111,6 @@ export const oauthCompleteSchema = z
   .meta({ id: 'OAuthComplete' });
 
 export type User = z.infer<typeof userSchema>;
+export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 export type Me = z.infer<typeof meSchema>;
 export type UserEmail = z.infer<typeof userEmailSchema>;

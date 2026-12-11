@@ -3,6 +3,7 @@ import { DatabaseError } from 'pg';
 import type { Me, User } from '../../contracts/auth.js';
 import { withTransaction, type Database } from '../../db/client.js';
 import { oauthIdentities, userEmails, users } from '../../db/schema/index.js';
+import { workspacesOf } from '../workspaces/workspaces.service.js';
 import { AppError } from '../../http/errors.js';
 import { hashPassword, passwordProblem, verifyNothing, verifyPassword } from './password.js';
 import { createSession, type SessionUser } from './sessions.js';
@@ -153,6 +154,6 @@ export async function me(db: Database, user: SessionUser): Promise<Me> {
       ...(account?.hasPassword ? (['PASSWORD'] as const) : []),
       ...providers.map((p) => p.provider),
     ],
-    workspaces: [],
+    workspaces: await workspacesOf(db, user.id),
   };
 }

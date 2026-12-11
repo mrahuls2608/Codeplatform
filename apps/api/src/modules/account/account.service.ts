@@ -10,6 +10,7 @@ import {
   userEmails,
   users,
 } from '../../db/schema/index.js';
+import { ownsOpenWorkspace } from '../workspaces/workspaces.service.js';
 import { AppError } from '../../http/errors.js';
 import {
   databaseError,
@@ -191,6 +192,12 @@ export async function deleteMe(
   }
   if (user.role === 'ADMIN') {
     throw new AppError('NOT_ALLOWED', 'Ask another admin to remove your admin role first.');
+  }
+  if (await ownsOpenWorkspace(db, user.id)) {
+    throw new AppError(
+      'OWNS_WORKSPACE',
+      'Close your contest or company account, or hand it to someone else, first.',
+    );
   }
   const [account] = await db
     .select({ passwordHash: users.passwordHash })

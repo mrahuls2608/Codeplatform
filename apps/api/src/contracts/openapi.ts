@@ -55,6 +55,15 @@ import {
   notesBodySchema,
   reportSchema,
 } from './mock.js';
+import {
+  adminWorkspaceListSchema,
+  adminWorkspacePatchSchema,
+  adminWorkspaceQuerySchema,
+  adminWorkspaceSchema,
+  createWorkspaceBodySchema,
+  updateWorkspaceBodySchema,
+  workspaceSchema,
+} from './workspaces.js';
 import { errorBodySchema } from './errors.js';
 import {
   rejudgeResultSchema,
@@ -351,7 +360,7 @@ export function buildOpenApiDocument() {
       400: error('VALIDATION_FAILED: wrong password or username'),
       401: error('NOT_SIGNED_IN'),
       403: error('NOT_ALLOWED: admins, or no sign-in in the last 15 minutes without a password'),
-      409: error('OWNS_WORKSPACE, once contest and company accounts exist'),
+      409: error('OWNS_WORKSPACE: close or hand over your contest or company account first'),
       429: error('TOO_MANY_REQUESTS'),
     },
   });
@@ -883,6 +892,102 @@ export function buildOpenApiDocument() {
       request,
       responses,
     } as Parameters<typeof registry.registerPath>[0]);
+
+  const workspaceParam = z.object({ id: z.uuid() });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces',
+    tags: ['Accounts'],
+    summary:
+      'Register a contest or company account with one of your verified emails. A club with a personal email waits for an admin.',
+    security: signedIn,
+    request: { body: { content: json(createWorkspaceBodySchema) } },
+    responses: {
+      201: { description: 'The new account, ACTIVE or PENDING', content: json(workspaceSchema) },
+      400: error('VALIDATION_FAILED, for example an email that is not yours or not verified'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('EMAIL_NOT_VERIFIED; NOT_ALLOWED when you already own one of this type'),
+      409: error(
+        'ORGANIZATION_REGISTERED (never shows who owns it); WORK_EMAIL_REQUIRED for a company with a personal email',
+      ),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{id}',
+    tags: ['Accounts'],
+    summary: 'An account you own or belong to',
+    security: signedIn,
+    request: { params: workspaceParam },
+    responses: {
+      200: { description: 'The account and your role in it', content: json(workspaceSchema) },
+      401: error('NOT_SIGNED_IN'),
+      404: error("NOT_FOUND, also for another organization's account or a closed one"),
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/workspaces/{id}',
+    tags: ['Accounts'],
+    summary: 'Rename the account or change its website',
+    security: signedIn,
+    request: { params: workspaceParam, body: { content: json(updateWorkspaceBodySchema) } },
+    responses: {
+      200: { description: 'The account after the change', content: json(workspaceSchema) },
+      400: error('VALIDATION_FAILED'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not the owner'),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{id}/close',
+    tags: ['Accounts'],
+    summary: 'Close the account. Its domain cannot register again with a new free allowance.',
+    security: signedIn,
+    request: { params: workspaceParam },
+    responses: {
+      204: { description: 'Closed' },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not the owner'),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/workspaces',
+    tags: ['Admin'],
+    summary: 'Contest and company accounts, those waiting for approval first',
+    security: signedIn,
+    request: { query: adminWorkspaceQuerySchema },
+    responses: {
+      200: { description: 'Accounts', content: json(adminWorkspaceListSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...adminErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/admin/workspaces/{id}',
+    tags: ['Admin'],
+    summary: 'Approve, suspend, close or reopen an account, or let it share a domain. Audited.',
+    security: signedIn,
+    request: { params: workspaceParam, body: { content: json(adminWorkspacePatchSchema) } },
+    responses: {
+      200: { description: 'The account after the change', content: json(adminWorkspaceSchema) },
+      400: error('VALIDATION_FAILED, for example with no reason'),
+      ...adminErrors,
+      404: error('NOT_FOUND'),
+      409: error('ORGANIZATION_REGISTERED when reopening would clash with another account'),
+    },
+  });
 
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',

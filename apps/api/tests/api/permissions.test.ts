@@ -50,6 +50,13 @@ const table: Record<string, Who> = {
   'GET /api/v1/admin/users/:id': 'admin',
   'PATCH /api/v1/admin/users/:id': 'admin',
   'GET /api/v1/admin/audit-log': 'admin',
+  'GET /api/v1/admin/workspaces': 'admin',
+  'PATCH /api/v1/admin/workspaces/:id': 'admin',
+
+  'POST /api/v1/workspaces': 'user',
+  'GET /api/v1/workspaces/:id': 'user',
+  'PATCH /api/v1/workspaces/:id': 'user',
+  'POST /api/v1/workspaces/:id/close': 'user',
 
   'GET /api/v1/questions': 'public',
   'GET /api/v1/topics': 'public',

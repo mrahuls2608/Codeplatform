@@ -71,6 +71,13 @@
       "when": 1797030376383,
       "tag": "0009_create_backup_reports_and_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797031665973,
+      "tag": "0010_create_workspaces",
+      "breakpoints": true
     }
   ]
 }
