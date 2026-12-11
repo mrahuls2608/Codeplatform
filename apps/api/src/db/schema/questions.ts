@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -119,4 +120,49 @@ export const tests = pgTable(
   },
   // The migration makes this unique key DEFERRABLE, so tests can be reordered in one transaction.
   (t) => [unique('tests_question_position_key').on(t.questionId, t.position)],
+);
+
+/** An MCQ's choices. At least two, at most six, and at least one correct. */
+export const mcqOptions = pgTable(
+  'mcq_options',
+  {
+    questionId: uuid()
+      .notNull()
+      .references(() => questions.id, { onDelete: 'cascade' }),
+    position: smallint().notNull(),
+    body: text().notNull(),
+    isCorrect: boolean().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.questionId, t.position] }),
+    check('mcq_options_position_check', sql`${t.position} BETWEEN 1 AND 6`),
+  ],
+);
+
+export const reviewDecisions = ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'] as const;
+
+/** Each reviewer decision on a proposed question, newest last (REQ-2). */
+export const questionReviews = pgTable(
+  'question_reviews',
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    questionId: uuid()
+      .notNull()
+      .references(() => questions.id, { onDelete: 'cascade' }),
+    reviewerId: uuid()
+      .notNull()
+      .references(() => users.id),
+    decision: text({ enum: reviewDecisions }).notNull(),
+    comment: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'question_reviews_decision_check',
+      sql`${t.decision} IN ('APPROVED','REJECTED','CHANGES_REQUESTED')`,
+    ),
+    index('question_reviews_question_idx').on(t.questionId, t.createdAt),
+  ],
 );

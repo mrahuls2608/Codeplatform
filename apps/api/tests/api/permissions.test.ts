@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { describe, expect, test } from 'vitest';
 import { userSchema } from '../../src/contracts/auth.js';
-import { users } from '../../src/db/schema/index.js';
+import { userEmails, users } from '../../src/db/schema/index.js';
 import { listRoutes } from '../support/routes.js';
 import { testOrigin, useTestApp } from '../support/test-app.js';
 
@@ -57,6 +57,23 @@ const table: Record<string, Who> = {
   'GET /api/v1/questions/:slug/hints/:number': 'user',
   'GET /api/v1/questions/:slug/solution': 'user',
 
+  'GET /api/v1/authoring/questions': 'user',
+  'POST /api/v1/authoring/questions': 'user',
+  'GET /api/v1/authoring/questions/:id': 'user',
+  'PATCH /api/v1/authoring/questions/:id': 'user',
+  'DELETE /api/v1/authoring/questions/:id': 'user',
+  'PUT /api/v1/authoring/questions/:id/options': 'user',
+  'POST /api/v1/authoring/questions/:id/tests': 'user',
+  'POST /api/v1/authoring/questions/:id/tests/import': 'user',
+  'PATCH /api/v1/authoring/questions/:id/tests/:testId': 'user',
+  'DELETE /api/v1/authoring/questions/:id/tests/:testId': 'user',
+  'POST /api/v1/authoring/questions/:id/propose': 'user',
+  'GET /api/v1/review/questions': 'reviewer',
+  'GET /api/v1/review/questions/:id': 'reviewer',
+  'POST /api/v1/review/questions/:id/decision': 'reviewer',
+  'POST /api/v1/admin/questions/:id/publish': 'admin',
+  'POST /api/v1/admin/questions/:id/archive': 'admin',
+
   'POST /api/v1/submissions': 'user',
   'GET /api/v1/submissions': 'user',
   'GET /api/v1/submissions/:id': 'user',
@@ -102,6 +119,11 @@ describe('permission table', () => {
       .expect(201);
     const { id } = userSchema.parse(res.body);
     if (role !== 'USER') await database.db.update(users).set({ role }).where(eq(users.id, id));
+    // Verified, so a missing verification never hides a missing role.
+    await database.db
+      .update(userEmails)
+      .set({ verifiedAt: new Date() })
+      .where(eq(userEmails.userId, id));
     const header = ([] as string[]).concat(res.headers['set-cookie'] as unknown as string[]);
     return header.find((h) => h.startsWith('__Host-session='))!.split(';')[0]!;
   }
@@ -113,6 +135,7 @@ describe('permission table', () => {
   const filled = (path: string) =>
     path
       .replace(':provider', 'google')
+      .replace(':testId', randomUUID())
       .replace(':id', randomUUID())
       .replace(':submissionId', randomUUID())
       .replace(':email', 'nobody%40example.com')

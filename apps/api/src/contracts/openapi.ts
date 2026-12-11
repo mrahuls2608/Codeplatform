@@ -29,6 +29,21 @@ import {
   auditLogQuerySchema,
   auditLogSchema,
 } from './admin.js';
+import {
+  authoredListSchema,
+  authoredQuestionSchema,
+  authoringQuerySchema,
+  createQuestionBodySchema,
+  decisionBodySchema,
+  importResultSchema,
+  optionsBodySchema,
+  questionIdParamsSchema,
+  reasonBodySchema,
+  testBodySchema,
+  testIdParamsSchema,
+  updateQuestionBodySchema,
+  updateTestBodySchema,
+} from './authoring.js';
 import { errorBodySchema } from './errors.js';
 import { healthSchema, readinessSchema } from './health.js';
 import {
@@ -493,6 +508,171 @@ export function buildOpenApiDocument() {
       404: error('NOT_FOUND'),
     },
   });
+
+  // Writing, reviewing and publishing questions (docs/api-spec.md, sections 9 and 13).
+  const authored = {
+    description: 'The question with tests, options and reviews',
+    content: json(authoredQuestionSchema),
+  };
+  const signedIn = [{ [session.name]: [] }];
+  const editErrors = {
+    400: error('VALIDATION_FAILED'),
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_ALLOWED: waiting for review, published, or not yours to change'),
+    404: error('NOT_FOUND'),
+  };
+  const authoring: [
+    'get' | 'post' | 'patch' | 'put' | 'delete',
+    string,
+    string,
+    Record<string, unknown>,
+    Record<string, unknown>,
+  ][] = [
+    [
+      'get',
+      '/api/v1/authoring/questions',
+      'Your questions; admins see every platform question',
+      { query: authoringQuerySchema },
+      {
+        200: { description: 'Newest first', content: json(authoredListSchema) },
+        401: error('NOT_SIGNED_IN'),
+      },
+    ],
+    [
+      'post',
+      '/api/v1/authoring/questions',
+      'Starts a draft (verified email)',
+      { body: { content: json(createQuestionBodySchema) } },
+      { ...editErrors, 201: authored },
+    ],
+    [
+      'get',
+      '/api/v1/authoring/questions/{id}',
+      'Everything, including hidden tests and correct options',
+      { params: questionIdParamsSchema },
+      { 200: authored, 401: error('NOT_SIGNED_IN'), 404: error('NOT_FOUND') },
+    ],
+    [
+      'patch',
+      '/api/v1/authoring/questions/{id}',
+      'Edits it; function, comparison or limit changes start a new revision',
+      { params: questionIdParamsSchema, body: { content: json(updateQuestionBodySchema) } },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'delete',
+      '/api/v1/authoring/questions/{id}',
+      'Deletes an unpublished question nobody has answered',
+      { params: questionIdParamsSchema },
+      {
+        204: { description: 'Deleted' },
+        401: error('NOT_SIGNED_IN'),
+        403: error('NOT_ALLOWED'),
+        404: error('NOT_FOUND'),
+      },
+    ],
+    [
+      'put',
+      '/api/v1/authoring/questions/{id}/options',
+      'Sets an MCQ’s 2–6 options',
+      { params: questionIdParamsSchema, body: { content: json(optionsBodySchema) } },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'post',
+      '/api/v1/authoring/questions/{id}/tests',
+      'Adds a test, checked against the function',
+      { params: questionIdParamsSchema, body: { content: json(testBodySchema) } },
+      { ...editErrors, 201: authored },
+    ],
+    [
+      'post',
+      '/api/v1/authoring/questions/{id}/tests/import',
+      'ZIP of 01.in.json and 01.out.json pairs, added as hidden tests; ?dryRun=true checks only',
+      {
+        params: questionIdParamsSchema,
+        body: { content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } },
+      },
+      { ...editErrors, 200: { description: 'How many tests', content: json(importResultSchema) } },
+    ],
+    [
+      'patch',
+      '/api/v1/authoring/questions/{id}/tests/{testId}',
+      'Edits a test',
+      { params: testIdParamsSchema, body: { content: json(updateTestBodySchema) } },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'delete',
+      '/api/v1/authoring/questions/{id}/tests/{testId}',
+      'Removes a test; later ones move up',
+      { params: testIdParamsSchema },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'post',
+      '/api/v1/authoring/questions/{id}/propose',
+      'Sends it for review once nothing is missing',
+      { params: questionIdParamsSchema },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'get',
+      '/api/v1/review/questions',
+      'Questions waiting for review, oldest first; never your own',
+      {},
+      {
+        200: { description: 'The queue', content: json(authoredListSchema) },
+        401: error('NOT_SIGNED_IN'),
+        403: error('NOT_ALLOWED'),
+      },
+    ],
+    [
+      'get',
+      '/api/v1/review/questions/{id}',
+      'A question with its tests and past reviews',
+      { params: questionIdParamsSchema },
+      {
+        200: authored,
+        401: error('NOT_SIGNED_IN'),
+        403: error('NOT_ALLOWED'),
+        404: error('NOT_FOUND'),
+      },
+    ],
+    [
+      'post',
+      '/api/v1/review/questions/{id}/decision',
+      'Approve (publishes it), reject, or ask for changes',
+      { params: questionIdParamsSchema, body: { content: json(decisionBodySchema) } },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'post',
+      '/api/v1/admin/questions/{id}/publish',
+      'Publishes a platform question once nothing is missing',
+      { params: questionIdParamsSchema, body: { content: json(reasonBodySchema) } },
+      { ...editErrors, 200: authored },
+    ],
+    [
+      'post',
+      '/api/v1/admin/questions/{id}/archive',
+      'Archives a published question; solves stay',
+      { params: questionIdParamsSchema, body: { content: json(reasonBodySchema) } },
+      { ...editErrors, 200: authored },
+    ],
+  ];
+  for (const [method, path, summary, request, responses] of authoring) {
+    const area = path.split('/')[3];
+    registry.registerPath({
+      method,
+      path,
+      tags: [area === 'authoring' ? 'Writing questions' : area === 'review' ? 'Review' : 'Admin'],
+      summary,
+      security: signedIn,
+      request,
+      responses,
+    } as Parameters<typeof registry.registerPath>[0]);
+  }
 
   registry.registerPath({
     method: 'post',
