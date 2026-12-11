@@ -26,6 +26,30 @@ type PostArgs<Op> = [RequestBody<Op>] extends [never]
   : [body: RequestBody<Op>, init?: RequestInit];
 
 export type ApiResponse<M extends Method, P extends PathsWith<M>> = SuccessBody<paths[P][M]>;
+export type ApiBody<M extends Method, P extends PathsWith<M>> = RequestBody<paths[P][M]>;
+
+/** Fills `{name}` segments and adds a query string, skipping empty values. */
+export type RequestOptions = RequestInit & {
+  params?: Record<string, string>;
+  query?: Record<string, string | undefined>;
+};
+
+export function buildPath(
+  path: string,
+  { params, query }: Pick<RequestOptions, 'params' | 'query'> = {},
+): string {
+  const filled = path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params?.[name];
+    if (value === undefined) throw new Error(`Missing path parameter: ${name}`);
+    return encodeURIComponent(value);
+  });
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== '') search.set(key, value);
+  }
+  const text = search.toString();
+  return text ? `${filled}?${text}` : filled;
+}
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -61,16 +85,22 @@ export type ApiClientOptions = {
 };
 
 export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiClientOptions = {}) {
-  async function request<T>(method: Method, path: string, body?: unknown, init?: RequestInit) {
+  async function request<T>(
+    method: Method,
+    path: string,
+    body?: unknown,
+    options: RequestOptions = {},
+  ) {
+    const { params, query, ...init } = options;
     let response: Response;
     try {
-      response = await fetchImpl(`${baseUrl}${path}`, {
+      response = await fetchImpl(`${baseUrl}${buildPath(path, { params, query })}`, {
         ...init,
         method: method.toUpperCase(),
         headers: {
           Accept: 'application/json',
           ...(body !== undefined && { 'Content-Type': 'application/json' }),
-          ...init?.headers,
+          ...init.headers,
         },
         ...(body !== undefined && { body: JSON.stringify(body) }),
       });
@@ -111,13 +141,20 @@ export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiC
   }
 
   return {
-    get<P extends PathsWith<'get'>>(path: P, init?: RequestInit) {
-      return request<ApiResponse<'get', P>>('get', path, undefined, init);
+    get<P extends PathsWith<'get'>>(path: P, options?: RequestOptions) {
+      return request<ApiResponse<'get', P>>('get', path, undefined, options);
     },
     /** Endpoints without a request body, such as sign-out, take no body argument. */
     post<P extends PathsWith<'post'>>(path: P, ...args: PostArgs<paths[P]['post']>) {
       const [body, init] = args;
       return request<ApiResponse<'post', P>>('post', path, body, init);
+    },
+    patch<P extends PathsWith<'patch'>>(
+      path: P,
+      body: ApiBody<'patch', P>,
+      options?: RequestOptions,
+    ) {
+      return request<ApiResponse<'patch', P>>('patch', path, body, options);
     },
   };
 }
