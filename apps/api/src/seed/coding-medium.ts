@@ -454,11 +454,8 @@ def count_islands(grid):
     hints: ['Sorting works in O(n log n).', 'A min-heap of size k does it in O(n log k).'],
     solution:
       'Keep a min-heap of the k largest values seen; its top is the answer. Sorting the list and taking position n − k is also accepted.',
-    python: `import heapq
-
-
-def kth_largest(nums, k):
-    return heapq.nlargest(k, nums)[-1]
+    python: `def kth_largest(nums, k):
+    return sorted(nums)[-k]
 `,
     solve: (nums: number[], k: number) => [...nums].sort((a, b) => b - a)[k - 1],
     samples: [
