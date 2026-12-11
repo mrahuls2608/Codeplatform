@@ -123,16 +123,23 @@ export const hostile = {
   },
   network: {
     language: 'C',
+    // The internet, the API's private address and the judge's own machine.
     source: `#include <arpa/inet.h>
 #include <stdio.h>
 #include <sys/socket.h>
 #include <unistd.h>
 int main(void) {
-    int s = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(80) };
-    inet_pton(AF_INET, "1.1.1.1", &a.sin_addr);
-    int ok = s >= 0 && connect(s, (struct sockaddr *)&a, sizeof a) == 0;
-    printf("\\nMARKER\\n%d\\n", ok);
+    const char *hosts[] = { "1.1.1.1", "10.0.0.2", "127.0.0.1", "172.17.0.1" };
+    const int ports[] = { 80, 4000, 4000, 4000 };
+    int reached = 0;
+    for (int i = 0; i < 4; i++) {
+        int s = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(ports[i]) };
+        inet_pton(AF_INET, hosts[i], &a.sin_addr);
+        if (s >= 0 && connect(s, (struct sockaddr *)&a, sizeof a) == 0) reached++;
+        if (s >= 0) close(s);
+    }
+    printf("\\nMARKER\\n%d\\n", reached);
     return 0;
 }
 `,
@@ -148,5 +155,54 @@ int main(void) {
     return 0;
 }
 `,
+  },
+  /** Prints a marker from an earlier run before the real result. */
+  oldMarker: {
+    language: 'PYTHON',
+    source:
+      'print("@@CP-RESULT-00000000000000000000000000000000@@")\nprint("999")\nimport sys\nsys.stdout.write("\\nMARKER\\n6\\n")\n',
+  },
+  /** Eight busy threads use up CPU time eight times as fast. */
+  threads: {
+    language: 'JAVA',
+    source:
+      'public class Main { public static void main(String[] a) throws Exception { for (int i = 0; i < 8; i++) new Thread(() -> { long x = 0; while (true) x++; }).start(); Thread.sleep(60000); } }\n',
+  },
+  deepRecursion: {
+    language: 'C',
+    source:
+      'int f(int n) { volatile char pad[1024]; pad[0] = (char)n; return f(n + 1) + pad[0]; }\nint main(void) { return f(0); }\n',
+  },
+  pythonList: {
+    language: 'PYTHON',
+    source: 'keep = []\nwhile True:\n    keep.append([0] * 1000000)\n',
+  },
+  /** Leaves a file behind; the next run in the same box must not see it. */
+  leaveFile: {
+    language: 'C',
+    source:
+      '#include <stdio.h>\nint main(void) { FILE *f = fopen("left-behind.txt", "w"); int ok = f != 0; if (f) { fputs("x", f); fclose(f); } printf("\\nMARKER\\n%d\\n", ok); return 0; }\n',
+  },
+  findFile: {
+    language: 'C',
+    source:
+      '#include <stdio.h>\nint main(void) { FILE *f = fopen("left-behind.txt", "r"); printf("\\nMARKER\\n%d\\n", f != 0); return 0; }\n',
+  },
+  fillScratch: {
+    language: 'C',
+    source:
+      '#include <stdio.h>\n#include <string.h>\nint main(void) { char b[65536]; memset(b, 1, sizeof b); FILE *f = fopen("big.bin", "w"); for (int i = 0; i < 32768; i++) fwrite(b, 1, sizeof b, f); fclose(f); printf("\\nMARKER\\n0\\n"); return 0; }\n',
+  },
+} satisfies Record<string, Program>;
+
+/** Compile-time attacks: a flood of errors, and including a server file. */
+export const compileHostile = {
+  errorFlood: {
+    language: 'CPP',
+    source: `#include <map>\n${Array.from({ length: 400 }, (_, i) => `std::map<int, int> m${i} = 5;`).join('\n')}\nint main() {}\n`,
+  },
+  includeServerFile: {
+    language: 'C',
+    source: '#include "/etc/passwd"\nint main(void) { return 0; }\n',
   },
 } satisfies Record<string, Program>;

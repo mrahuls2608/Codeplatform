@@ -5,7 +5,7 @@ import { createJudgeJob } from '../../src/judge-job.js';
 import { createLogger } from '../../src/logger.js';
 import { createIsolateSandbox, createProcessSandbox } from '../../src/sandbox.js';
 import { javaSettingsDirs } from '../../src/toolchains.js';
-import { compileError, hostile, sum, type Program } from './programs.js';
+import { compileError, compileHostile, hostile, sum, type Program } from './programs.js';
 
 /**
  * Runs real programs through the whole judge: compile once, run each test, judge.
@@ -57,7 +57,7 @@ const suite: TestSuite = {
 /** Judges one program and returns what the judge would have sent the API. */
 async function judge(
   program: Program,
-  options: { timeLimitMs?: number; memoryLimitMb?: number; tests?: TestSuite } = {},
+  options: { timeLimitMs?: number; memoryLimitMb?: number; tests?: TestSuite; slot?: number } = {},
 ) {
   const marker = `@@CP-RESULT-${randomUUID().replaceAll('-', '')}@@`;
   const results: JobResult[] = [];
@@ -99,7 +99,8 @@ async function judge(
     toolchains,
     logger: createLogger({ judgeId: 'test', logLevel: 'silent' }),
   });
-  await run(job, 20 + Math.floor(Math.random() * 20));
+  // isolate allows boxes 0–63; slot n uses boxes 2n and 2n + 1.
+  await run(job, options.slot ?? 1 + Math.floor(Math.random() * 30));
   if (released.length > 0) throw new Error(`The judge gave the job back: ${released.join('; ')}`);
   expect(results).toHaveLength(1);
   return results[0]!;
@@ -186,5 +187,58 @@ describe('verdicts for misbehaving programs', () => {
       tests: { revision: 1, tests: [{ position: 1, isSample: true, stdin: '', expected: '0' }] },
     });
     expect(result.tests[0]).toMatchObject({ verdict: 'ACCEPTED', returned: '0' });
+  });
+
+  it('a marker from an earlier run counts as printed output, not a result', async () => {
+    const six = { revision: 1, tests: [{ position: 1, isSample: true, stdin: '', expected: '6' }] };
+    const result = await judge(hostile.oldMarker, { tests: six });
+    expect(result.verdict).toBe('ACCEPTED');
+    expect(result.tests[0]!.printed).toContain('@@CP-RESULT-0000');
+  });
+
+  it('deep recursion is a runtime error, never a hang', async () => {
+    expect((await judge(hostile.deepRecursion)).verdict).toBe('RUNTIME_ERROR');
+  });
+
+  it('a compiler’s flood of errors is kept, but cut short', async () => {
+    const result = await judge(compileHostile.errorFlood);
+    expect(result.verdict).toBe('COMPILE_ERROR');
+    expect(result.compileOutput!.length).toBeLessThanOrEqual(32_768 + 20);
+  });
+
+  onlyInSandbox('busy threads use up the CPU time together', async () => {
+    const started = Date.now();
+    expect((await judge(hostile.threads, { timeLimitMs: 1000 })).verdict).toBe('TIME_LIMIT');
+    expect(Date.now() - started).toBeLessThan(20_000);
+  });
+
+  onlyInSandbox('a growing Python list stops at the memory limit', async () => {
+    expect((await judge(hostile.pythonList, { memoryLimitMb: 64 })).verdict).toBe('MEMORY_LIMIT');
+  });
+
+  onlyInSandbox('nothing is left from an earlier run in the same box', async () => {
+    const one = { revision: 1, tests: [{ position: 1, isSample: true, stdin: '', expected: '1' }] };
+    expect((await judge(hostile.leaveFile, { tests: one, slot: 25 })).tests[0]).toMatchObject({
+      verdict: 'ACCEPTED',
+    });
+    const zero = {
+      revision: 1,
+      tests: [{ position: 1, isSample: true, stdin: '', expected: '0' }],
+    };
+    expect((await judge(hostile.findFile, { tests: zero, slot: 25 })).tests[0]).toMatchObject({
+      verdict: 'ACCEPTED',
+    });
+  });
+
+  onlyInSandbox('filling the scratch folder stops at 1 MB a file', async () => {
+    const zero = {
+      revision: 1,
+      tests: [{ position: 1, isSample: true, stdin: '', expected: '0' }],
+    };
+    expect((await judge(hostile.fillScratch, { tests: zero })).verdict).toBe('OUTPUT_LIMIT');
+  });
+
+  onlyInSandbox('the compiler can’t include files from outside the box', async () => {
+    expect((await judge(compileHostile.includeServerFile)).verdict).toBe('COMPILE_ERROR');
   });
 });
