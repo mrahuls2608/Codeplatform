@@ -2,6 +2,7 @@ import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, type DatabaseHandle } from './db/client.js';
 import { createSmtpMailer, type Mailer } from './email/mailer.js';
 import { deleteExpiredRateLimits } from './http/rate-limit.js';
+import { expireTransfers } from './modules/workspaces/index.js';
 import { createLogger, type Logger } from './logger.js';
 import {
   deleteExpiredSessions,
@@ -69,6 +70,14 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const failed = await failExhaustedJobs(db);
       if (failed > 0) logger.warn({ failed }, 'Saved JUDGE_ERROR for jobs that failed three times');
+    },
+  },
+  {
+    name: 'expire-transfers',
+    everyMs: 60 * 60 * 1000,
+    run: async ({ db }, logger) => {
+      const expired = await expireTransfers(db);
+      if (expired > 0) logger.info({ expired }, 'Expired ownership transfers');
     },
   },
   {

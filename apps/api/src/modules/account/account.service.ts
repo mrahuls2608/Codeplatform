@@ -120,6 +120,30 @@ export async function removeEmail(db: Database, userId: string, email: string): 
   });
 }
 
+/**
+ * For sensitive actions (docs/security.md, section 5): the password for people
+ * who have one, otherwise a sign-in from the last few minutes.
+ */
+export async function confirmIdentity(
+  db: Database,
+  userId: string,
+  signedInAt: Date | undefined,
+  password: string | undefined,
+): Promise<void> {
+  const [account] = await db
+    .select({ passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (account?.passwordHash) {
+    if (!password) throw invalid({ password: 'Enter your password.' });
+    if (!(await verifyPassword(account.passwordHash, password))) {
+      throw invalid({ password: 'This password is wrong.' });
+    }
+  } else if (!isRecent(signedInAt)) {
+    throw needsRecentSignIn();
+  }
+}
+
 function isRecent(signedInAt: Date | undefined): boolean {
   return (
     signedInAt !== undefined && Date.now() - signedInAt.getTime() < recentSignInMinutes * 60_000

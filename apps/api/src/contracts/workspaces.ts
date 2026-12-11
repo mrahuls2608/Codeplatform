@@ -6,6 +6,25 @@ export const workspaceStatusSchema = z.enum(['PENDING', 'ACTIVE', 'SUSPENDED', '
 /** Free events a new account may publish (BILL-1). */
 export const FREE_EVENTS = 3;
 
+/** An ownership transfer and how far it has got (ACC-6). */
+export const transferSchema = z
+  .object({
+    id: z.uuid(),
+    workspaceId: z.uuid(),
+    workspaceName: z.string(),
+    workspaceType: workspaceTypeSchema,
+    toEmail: z.string(),
+    startedByAdmin: z.boolean(),
+    status: z.enum(['OPEN', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED']),
+    ownerConfirmed: z.boolean(),
+    accepted: z.boolean(),
+    /** An admin-started transfer can't be approved before this. */
+    notBefore: z.iso.datetime().nullable(),
+    expiresAt: z.iso.datetime(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'Transfer' });
+
 /** A contest or company account as its owner and team see it (docs/api-spec.md, section 5). */
 export const workspaceSchema = z
   .object({
@@ -19,6 +38,8 @@ export const workspaceSchema = z
     role: z.enum(['OWNER', 'RECRUITER', 'VIEWER']),
     freeEventsLeft: z.int().min(0).max(FREE_EVENTS),
     createdAt: z.iso.datetime(),
+    /** The open transfer, shown to the owner only. */
+    transfer: transferSchema.nullable(),
   })
   .meta({ id: 'Workspace' });
 
@@ -58,7 +79,7 @@ export const workspaceIdParamsSchema = z.object({ id: z.uuid() });
 
 /** For the admin approval list (docs/api-spec.md, section 13). */
 export const adminWorkspaceSchema = workspaceSchema
-  .omit({ role: true })
+  .omit({ role: true, transfer: true })
   .extend({
     ownerUsername: z.string(),
     ownerEmail: z.string(),
@@ -87,5 +108,55 @@ export const adminWorkspacePatchSchema = z
   .refine((b) => b.status !== undefined || b.domainException !== undefined, 'Change something.')
   .meta({ id: 'AdminWorkspacePatch' });
 
+const toEmail = z
+  .string({ error: "Enter the new owner's email." })
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Enter the new owner's email."));
+
+export const startTransferBodySchema = z
+  .strictObject({
+    toEmail,
+    /** Needed when you have a password; otherwise sign in again first. */
+    password: z.string().max(128).optional(),
+  })
+  .meta({ id: 'StartTransfer' });
+
+export const transferTokenBodySchema = z
+  .strictObject({ token: z.string().min(1).max(200) })
+  .meta({ id: 'TransferToken' });
+
+export const transferConfirmedSchema = z
+  .object({ workspaceName: z.string(), workspaceType: workspaceTypeSchema })
+  .meta({ id: 'TransferConfirmed' });
+
+export const adminTransferSchema = transferSchema
+  .extend({
+    fromUsername: z.string(),
+    ownerEmail: z.string(),
+    toUsername: z.string().nullable(),
+  })
+  .meta({ id: 'AdminTransfer' });
+
+export const adminTransferListSchema = z
+  .object({ transfers: z.array(adminTransferSchema) })
+  .meta({ id: 'AdminTransferList' });
+
+const reason = z
+  .string({ error: 'Give a reason.' })
+  .trim()
+  .min(1, 'Give a reason.')
+  .max(500, 'Use at most 500 characters.');
+
+export const adminStartTransferBodySchema = z
+  .strictObject({ workspaceId: z.uuid('Choose an account.'), toEmail, reason })
+  .meta({ id: 'AdminStartTransfer' });
+
+export const transferDecisionBodySchema = z
+  .strictObject({ approve: z.boolean(), reason })
+  .meta({ id: 'TransferDecision' });
+
+export type Transfer = z.infer<typeof transferSchema>;
+export type AdminTransfer = z.infer<typeof adminTransferSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type AdminWorkspace = z.infer<typeof adminWorkspaceSchema>;

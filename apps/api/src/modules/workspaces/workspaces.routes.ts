@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import {
+  adminStartTransferBodySchema,
   adminWorkspacePatchSchema,
   adminWorkspaceQuerySchema,
   createWorkspaceBodySchema,
+  startTransferBodySchema,
+  transferDecisionBodySchema,
+  transferTokenBodySchema,
   updateWorkspaceBodySchema,
   workspaceIdParamsSchema,
 } from '../../contracts/workspaces.js';
 import type { Database } from '../../db/client.js';
+import type { Mailer } from '../../email/mailer.js';
 import { AppError } from '../../http/errors.js';
 import { validate } from '../../http/validate.js';
 import { requireRole } from '../admin/roles.js';
@@ -19,6 +24,16 @@ import {
   listWorkspaces,
   updateWorkspace,
 } from './workspaces.service.js';
+import {
+  acceptTransfer,
+  adminStartTransfer,
+  cancelTransfer,
+  confirmTransfer,
+  decideTransfer,
+  listTransfers,
+  objectToTransfer,
+  startTransfer,
+} from './transfers.service.js';
 
 /** A malformed ID is an account that doesn't exist. */
 function workspaceId(params: unknown): string {
@@ -28,7 +43,8 @@ function workspaceId(params: unknown): string {
 }
 
 /** docs/api-spec.md, section 5 (accounts) and the admin approvals in section 13. */
-export function workspaceRoutes({ db }: { db: Database }): Router {
+export function workspaceRoutes(deps: { db: Database; mailer: Mailer; appOrigin: string }): Router {
+  const { db } = deps;
   const router = Router();
 
   router.post('/workspaces', requireUser, requireVerifiedEmail(db), async (req, res) => {
@@ -50,6 +66,55 @@ export function workspaceRoutes({ db }: { db: Database }): Router {
     await closeWorkspace(db, currentUser(req).id, workspaceId(req.params));
     res.status(204).end();
   });
+
+  // Ownership transfers (ACC-6).
+  router.post('/workspaces/:id/transfer', requireUser, async (req, res) => {
+    const id = workspaceId(req.params);
+    const { body } = validate(req, { body: startTransferBodySchema });
+    const owner = { id: currentUser(req).id, signedInAt: req.sessionSignedInAt };
+    res.status(201).json(await startTransfer(deps, req.log, owner, id, body));
+  });
+
+  router.delete('/workspaces/:id/transfer', requireUser, async (req, res) => {
+    await cancelTransfer(db, currentUser(req).id, workspaceId(req.params));
+    res.status(204).end();
+  });
+
+  router.post('/transfers/confirm', async (req, res) => {
+    const { body } = validate(req, { body: transferTokenBodySchema });
+    res.json(await confirmTransfer(deps, req.log, body.token));
+  });
+
+  router.post('/transfers/object', async (req, res) => {
+    const { body } = validate(req, { body: transferTokenBodySchema });
+    await objectToTransfer(deps, req.log, body.token);
+    res.status(204).end();
+  });
+
+  router.post('/transfers/accept', requireUser, requireVerifiedEmail(db), async (req, res) => {
+    const { body } = validate(req, { body: transferTokenBodySchema });
+    res.json(await acceptTransfer(db, currentUser(req).id, body.token));
+  });
+
+  router.get('/admin/transfers', requireUser, requireRole('ADMIN'), async (_req, res) => {
+    res.json({ transfers: await listTransfers(db) });
+  });
+
+  router.post('/admin/transfers', requireUser, requireRole('ADMIN'), async (req, res) => {
+    const { body } = validate(req, { body: adminStartTransferBodySchema });
+    res.status(201).json(await adminStartTransfer(deps, req.log, currentUser(req).id, body));
+  });
+
+  router.post(
+    '/admin/transfers/:id/decision',
+    requireUser,
+    requireRole('ADMIN'),
+    async (req, res) => {
+      const id = workspaceId(req.params);
+      const { body } = validate(req, { body: transferDecisionBodySchema });
+      res.json(await decideTransfer(deps, req.log, currentUser(req).id, id, body));
+    },
+  );
 
   router.get('/admin/workspaces', requireUser, requireRole('ADMIN'), async (req, res) => {
     const { query } = validate(req, { query: adminWorkspaceQuerySchema });

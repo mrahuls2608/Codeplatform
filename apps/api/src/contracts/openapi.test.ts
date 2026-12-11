@@ -66,6 +66,12 @@ describe('OpenAPI document', () => {
       '/api/v1/workspaces/{id}/close',
       '/api/v1/admin/workspaces',
       '/api/v1/admin/workspaces/{id}',
+      '/api/v1/workspaces/{id}/transfer',
+      '/api/v1/transfers/confirm',
+      '/api/v1/transfers/object',
+      '/api/v1/transfers/accept',
+      '/api/v1/admin/transfers',
+      '/api/v1/admin/transfers/{id}/decision',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

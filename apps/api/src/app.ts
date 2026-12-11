@@ -121,7 +121,7 @@ export function createApp({
   api.use(operationsRoutes({ db: database.db, backupsEnabled: config.backupsEnabled ?? false }));
   api.use(submissionRoutes({ db: database.db }));
   api.use(mockRoutes({ db: database.db }));
-  api.use(workspaceRoutes({ db: database.db }));
+  api.use(workspaceRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);

@@ -78,6 +78,13 @@
       "when": 1797031665973,
       "tag": "0010_create_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797032589224,
+      "tag": "0011_create_ownership_transfers",
+      "breakpoints": true
     }
   ]
 }

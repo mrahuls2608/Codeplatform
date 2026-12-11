@@ -101,3 +101,60 @@ export const memberInvites = pgTable(
     check('member_invites_role_check', sql`${t.role} IN ('RECRUITER','VIEWER')`),
   ],
 );
+
+export const transferStatuses = ['OPEN', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED'] as const;
+export type TransferStatus = (typeof transferStatuses)[number];
+
+/**
+ * Handing an account to a new owner (ACC-6). The owner's email, the new owner and an
+ * admin must all agree; the checks make it impossible to approve one missing a step.
+ */
+export const ownershipTransfers = pgTable(
+  'ownership_transfers',
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    fromUserId: uuid()
+      .notNull()
+      .references(() => users.id),
+    toEmail: text().notNull(),
+    toUserId: uuid().references(() => users.id),
+    startedByAdmin: boolean().notNull().default(false),
+    status: text({ enum: transferStatuses }).notNull().default('OPEN'),
+    ownerConfirmedAt: time(),
+    acceptedAt: time(),
+    /** An admin-started transfer can't complete before this (AC-ACC-6.4). */
+    notBefore: time(),
+    decidedBy: uuid().references(() => users.id),
+    decidedAt: time(),
+    reason: text(),
+    /** Links in the emails; hashed like every other token. */
+    confirmTokenHash: bytea().unique(),
+    acceptTokenHash: bytea().unique(),
+    objectTokenHash: bytea().unique(),
+    expiresAt: time().notNull(),
+    createdAt: time().notNull().defaultNow(),
+  },
+  (t) => [
+    check('ownership_transfers_email_check', sql`${t.toEmail} = lower(${t.toEmail})`),
+    check(
+      'ownership_transfers_status_check',
+      sql`${t.status} IN ('OPEN','APPROVED','REJECTED','CANCELLED','EXPIRED')`,
+    ),
+    check(
+      'ownership_transfers_admin_check',
+      sql`NOT ${t.startedByAdmin} OR ${t.notBefore} IS NOT NULL`,
+    ),
+    check(
+      'ownership_transfers_approved_check',
+      sql`${t.status} <> 'APPROVED' OR (${t.acceptedAt} IS NOT NULL AND ${t.toUserId} IS NOT NULL AND ${t.decidedBy} IS NOT NULL AND (${t.ownerConfirmedAt} IS NOT NULL OR ${t.startedByAdmin}))`,
+    ),
+    uniqueIndex('ownership_transfers_open_key')
+      .on(t.workspaceId)
+      .where(sql`${t.status} = 'OPEN'`),
+  ],
+);

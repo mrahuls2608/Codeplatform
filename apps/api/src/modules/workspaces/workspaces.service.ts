@@ -8,6 +8,7 @@ import {
 import type { WorkspaceSummary } from '../../contracts/auth.js';
 import { withTransaction, type Database, type Transaction } from '../../db/client.js';
 import {
+  ownershipTransfers,
   userEmails,
   users,
   workspaceMembers,
@@ -19,6 +20,7 @@ import { AppError } from '../../http/errors.js';
 import { recordAudit } from '../admin/audit.js';
 import { databaseError } from '../auth/index.js';
 import { isPublicProvider, mainDomain } from './domains.js';
+import { openTransferOf } from './transfers.service.js';
 
 type Row = typeof workspaces.$inferSelect;
 type Role = Workspace['role'];
@@ -28,7 +30,7 @@ const invalid = (fields: Record<string, string>) =>
 const notFound = () => new AppError('NOT_FOUND', 'No such account.');
 const typeName = (type: WorkspaceType) => (type === 'CONTEST' ? 'contest' : 'company');
 
-function toWorkspace(row: Row, role: Role): Workspace {
+function toWorkspace(row: Row, role: Role, transfer: Workspace['transfer'] = null): Workspace {
   return {
     id: row.id,
     type: row.type,
@@ -39,6 +41,7 @@ function toWorkspace(row: Row, role: Role): Workspace {
     role,
     freeEventsLeft: FREE_EVENTS - row.freeEventsUsed,
     createdAt: row.createdAt.toISOString(),
+    transfer,
   };
 }
 
@@ -135,7 +138,8 @@ export async function roleIn(
 export async function findWorkspace(db: Database, userId: string, id: string): Promise<Workspace> {
   const found = await roleIn(db, userId, id);
   if (!found) throw notFound();
-  return toWorkspace(found.row, found.role);
+  const transfer = found.role === 'OWNER' ? await openTransferOf(db, found.row) : null;
+  return toWorkspace(found.row, found.role, transfer);
 }
 
 async function ownedBy(db: Database | Transaction, userId: string, id: string): Promise<Row> {
@@ -172,6 +176,10 @@ export async function closeWorkspace(db: Database, userId: string, id: string): 
   await withTransaction(db, async (tx) => {
     await ownedBy(tx, userId, id);
     await tx.update(workspaces).set({ status: 'CLOSED' }).where(eq(workspaces.id, id));
+    await tx
+      .update(ownershipTransfers)
+      .set({ status: 'CANCELLED' })
+      .where(and(eq(ownershipTransfers.workspaceId, id), eq(ownershipTransfers.status, 'OPEN')));
     await tx.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, id));
   });
 }

@@ -56,11 +56,18 @@ import {
   reportSchema,
 } from './mock.js';
 import {
+  adminStartTransferBodySchema,
+  adminTransferListSchema,
   adminWorkspaceListSchema,
   adminWorkspacePatchSchema,
   adminWorkspaceQuerySchema,
   adminWorkspaceSchema,
   createWorkspaceBodySchema,
+  startTransferBodySchema,
+  transferConfirmedSchema,
+  transferDecisionBodySchema,
+  transferSchema,
+  transferTokenBodySchema,
   updateWorkspaceBodySchema,
   workspaceSchema,
 } from './workspaces.js';
@@ -986,6 +993,120 @@ export function buildOpenApiDocument() {
       ...adminErrors,
       404: error('NOT_FOUND'),
       409: error('ORGANIZATION_REGISTERED when reopening would clash with another account'),
+    },
+  });
+
+  const transferErrors = {
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_ALLOWED: not the owner'),
+    404: error('NOT_FOUND'),
+  };
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{id}/transfer',
+    tags: ['Accounts'],
+    summary:
+      'Step 1 of handing the account over: the registered email gets a confirmation link. Needs your password, or a recent sign-in.',
+    security: signedIn,
+    request: { params: workspaceParam, body: { content: json(startTransferBodySchema) } },
+    responses: {
+      201: { description: 'The open transfer', content: json(transferSchema) },
+      400: error('VALIDATION_FAILED: another domain (AC-ACC-6.3) or a wrong password'),
+      ...transferErrors,
+      409: error('TRANSFER_OPEN'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{id}/transfer',
+    tags: ['Accounts'],
+    summary: 'Cancel the open transfer before an admin decides',
+    security: signedIn,
+    request: { params: workspaceParam },
+    responses: { 204: { description: 'Cancelled' }, ...transferErrors },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/transfers/confirm',
+    tags: ['Accounts'],
+    summary: "Step 2: the link from the registered owner's email. The new owner is then invited.",
+    request: { body: { content: json(transferTokenBodySchema) } },
+    responses: {
+      200: { description: 'Confirmed', content: json(transferConfirmedSchema) },
+      400: error('BAD_TOKEN: used, expired or unknown'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/transfers/object',
+    tags: ['Accounts'],
+    summary: 'The registered email stops a transfer an admin started (AC-ACC-6.4)',
+    request: { body: { content: json(transferTokenBodySchema) } },
+    responses: { 204: { description: 'Stopped' }, 400: error('BAD_TOKEN') },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/transfers/accept',
+    tags: ['Accounts'],
+    summary: 'Step 3: the new owner accepts, signed in with the invited email verified',
+    security: signedIn,
+    request: { body: { content: json(transferTokenBodySchema) } },
+    responses: {
+      200: { description: 'Accepted; waits for an admin', content: json(transferSchema) },
+      400: error('BAD_TOKEN'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('EMAIL_NOT_VERIFIED; NOT_ALLOWED when the invited email is not yours'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/transfers',
+    tags: ['Admin'],
+    summary: 'Open transfers, oldest first',
+    security: signedIn,
+    responses: {
+      200: { description: 'Transfers', content: json(adminTransferListSchema) },
+      ...adminErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/admin/transfers',
+    tags: ['Admin'],
+    summary:
+      'Start a transfer for an owner who lost their email. It waits 7 days; the registered email can object.',
+    security: signedIn,
+    request: { body: { content: json(adminStartTransferBodySchema) } },
+    responses: {
+      201: { description: 'The open transfer', content: json(transferSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...adminErrors,
+      404: error('NOT_FOUND'),
+      409: error('TRANSFER_OPEN'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/admin/transfers/{id}/decision',
+    tags: ['Admin'],
+    summary: 'Step 4: approve or reject. Approval needs every earlier step (AC-ACC-6.1). Audited.',
+    security: signedIn,
+    request: { params: workspaceParam, body: { content: json(transferDecisionBodySchema) } },
+    responses: {
+      200: { description: 'Decided', content: json(transferSchema) },
+      400: error('VALIDATION_FAILED'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not an admin, or a step is still missing'),
+      404: error('NOT_FOUND'),
+      409: error('ALREADY_DECIDED, also when it expired or the owner objected'),
     },
   });
 
