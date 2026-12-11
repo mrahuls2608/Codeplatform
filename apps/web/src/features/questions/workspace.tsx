@@ -37,6 +37,10 @@ export type WorkspaceProps = {
   question: QuestionDetail;
   userId: string | null;
   signInHref: string;
+  /** Set inside a mock test: Submits count for the test, and hints stay hidden (AC-MOCK-2.2). */
+  attemptId?: string;
+  /** Told when a Submit is accepted for judging, so a test can mark the question answered. */
+  onSubmitted?: () => void;
 };
 
 /** The coding screen: question on the left, editor and result on the right. */
@@ -52,7 +56,14 @@ function useStored<T>(read: () => T, fallback: T): T {
   );
 }
 
-export function Workspace({ question, userId, signInHref }: WorkspaceProps) {
+export function Workspace({
+  question,
+  userId,
+  signInHref,
+  attemptId,
+  onSubmitted,
+}: WorkspaceProps) {
+  const inTest = attemptId !== undefined;
   const storedLanguage = useStored(loadLanguage, null);
   const [chosen, setChosen] = useState<Language | null>(null);
   const language = chosen ?? storedLanguage ?? 'PYTHON';
@@ -90,13 +101,17 @@ export function Workspace({ question, userId, signInHref }: WorkspaceProps) {
     if (!userId) return;
     try {
       const { submissions } = await api.get('/api/v1/submissions', {
-        query: { questionId: question.id, mode: 'SUBMIT' },
+        query: {
+          questionId: question.id,
+          mode: 'SUBMIT',
+          ...(attemptId !== undefined && { attemptId }),
+        },
       });
       setHistory(submissions);
     } catch {
       setHistory([]);
     }
-  }, [question.id, userId]);
+  }, [attemptId, question.id, userId]);
 
   useEffect(() => () => void (polling.current += 1), []);
 
@@ -125,10 +140,18 @@ export function Workspace({ question, userId, signInHref }: WorkspaceProps) {
     try {
       const created = await api.post(
         '/api/v1/submissions',
-        { questionId: question.id, attemptId: null, reference: false, mode, language, code },
+        {
+          questionId: question.id,
+          attemptId: attemptId ?? null,
+          reference: false,
+          mode,
+          language,
+          code,
+        },
         { headers: { 'Idempotency-Key': crypto.randomUUID() } },
       );
       setSubmission({ ...created, code, compileOutput: null, tests: [] });
+      if (mode === 'SUBMIT') onSubmitted?.();
       const done = await follow(created.id);
       if (done && mode === 'SUBMIT') void loadHistory();
     } catch (e) {
@@ -246,9 +269,11 @@ export function Workspace({ question, userId, signInHref }: WorkspaceProps) {
         className="flex min-w-0 flex-col gap-3 overflow-auto p-4"
       >
         <div className="flex flex-col gap-2">
-          <Link href="/questions" className="text-small">
-            ← Questions
-          </Link>
+          {!inTest && (
+            <Link href="/questions" className="text-small">
+              ← Questions
+            </Link>
+          )}
           <h1 id="question-title" className="text-heading font-semibold">
             {question.title}
           </h1>
@@ -256,7 +281,7 @@ export function Workspace({ question, userId, signInHref }: WorkspaceProps) {
             <Badge tone={difficultyTones[question.difficulty]}>
               {difficultyLabels[question.difficulty]}
             </Badge>
-            {question.solved && <Badge tone="success">Solved</Badge>}
+            {question.solved && !inTest && <Badge tone="success">Solved</Badge>}
             <span className="text-small text-muted">
               {question.topics.map(topicLabel).join(', ')}
             </span>
@@ -267,7 +292,7 @@ export function Workspace({ question, userId, signInHref }: WorkspaceProps) {
           onValueChange={(tab) => tab === 'submissions' && void loadHistory()}
           tabs={[
             { value: 'question', label: 'Question', content: questionTab },
-            ...(question.hintCount > 0 || question.hasSolution
+            ...(!inTest && (question.hintCount > 0 || question.hasSolution)
               ? [
                   {
                     value: 'help',

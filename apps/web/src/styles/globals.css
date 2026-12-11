@@ -69,3 +69,13 @@
     opacity: 1;
   }
 }
+
+/* Bars that rise into place: mock-test score trend. */
+@keyframes grow-up {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}

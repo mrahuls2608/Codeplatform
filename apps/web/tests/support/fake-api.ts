@@ -26,6 +26,10 @@
  * solution) and `longest-word`. Submissions are judged at once by a pretend
  * judge: code containing WRONG gets Wrong answer, SYNTAX a compile error,
  * anything else Accepted. The first poll says Running, the next one Done.
+ *
+ * Mock tests: three MCQs next to the two coding questions (the third has two
+ * right options). `POST /__fake/expire` with {"id"} moves a test's deadline
+ * to two seconds from now, to test what happens when time runs out.
  */
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -527,6 +531,7 @@ type FakeSubmission = {
   userId: string;
   questionId: string;
   mode: 'RUN' | 'SUBMIT';
+  attemptId: string | null;
   language: string;
   code: string;
   receivedAt: string;
@@ -587,7 +592,7 @@ function judged(s: FakeSubmission, q: FakeQuestion) {
   return {
     id: s.id,
     questionId: s.questionId,
-    attemptId: null,
+    attemptId: s.attemptId,
     mode: s.mode,
     language: s.language,
     status: done ? 'DONE' : 'RUNNING',
@@ -736,6 +741,7 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
       userId: me.id,
       questionId: question.id,
       mode: body.mode === 'RUN' ? 'RUN' : 'SUBMIT',
+      attemptId: typeof body.attemptId === 'string' ? body.attemptId : null,
       language: str(body.language),
       code: str(body.code),
       receivedAt: new Date().toISOString(),
@@ -749,6 +755,7 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
       .filter((s) => s.userId === me.id)
       .filter((s) => !q.get('questionId') || s.questionId === q.get('questionId'))
       .filter((s) => !q.get('mode') || s.mode === q.get('mode'))
+      .filter((s) => !q.get('attemptId') || s.attemptId === q.get('attemptId'))
       .toReversed()
       .map((s) =>
         summarize(
@@ -781,12 +788,340 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
+type FakeMcq = {
+  id: string;
+  title: string;
+  difficulty: 'EASY' | 'MEDIUM' | 'HARD';
+  topics: string[];
+  statement: string;
+  options: { position: number; body: string; isCorrect: boolean }[];
+  explanation: string;
+};
+const fakeMcqs: FakeMcq[] = [
+  {
+    id: '00000000-0000-4000-8000-0000000000a1',
+    title: 'Binary search time',
+    difficulty: 'EASY',
+    topics: ['arrays'],
+    statement: 'How long does binary search take on a sorted array of *n* items?',
+    options: [
+      { position: 1, body: 'O(n)', isCorrect: false },
+      { position: 2, body: 'O(log n)', isCorrect: true },
+      { position: 3, body: 'O(1)', isCorrect: false },
+    ],
+    explanation: 'Each step halves the range, so it takes about log₂ n steps.',
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000000a2',
+    title: 'Stack order',
+    difficulty: 'EASY',
+    topics: ['math'],
+    statement: 'Which order does a stack remove items in?',
+    options: [
+      { position: 1, body: 'Last in, first out', isCorrect: true },
+      { position: 2, body: 'First in, first out', isCorrect: false },
+    ],
+    explanation: 'A stack takes from the top: the newest item leaves first.',
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000000a3',
+    title: 'Stable sorts',
+    difficulty: 'MEDIUM',
+    topics: ['strings'],
+    statement: 'Which of these sorts are stable?',
+    options: [
+      { position: 1, body: 'Merge sort', isCorrect: true },
+      { position: 2, body: 'Quick sort (usual version)', isCorrect: false },
+      { position: 3, body: 'Insertion sort', isCorrect: true },
+    ],
+    explanation: 'Merge and insertion sort keep equal items in order; quick sort may not.',
+  },
+];
+type FakeAttempt = {
+  id: string;
+  userId: string;
+  startedAt: string;
+  deadlineAt: string;
+  finishedAt: string | null;
+  minutes: number;
+  questions: { type: 'CODING' | 'MCQ'; id: string; points: number }[];
+  answers: Map<string, number[]>;
+  seconds: Map<string, number>;
+  notes: string;
+  score: number | null;
+};
+const attempts: FakeAttempt[] = [];
+const codingPoints = { EASY: 10, MEDIUM: 20, HARD: 30 } as const;
+
+function closeIfExpired(a: FakeAttempt) {
+  if (!a.finishedAt && Date.parse(a.deadlineAt) <= Date.now()) {
+    a.finishedAt = a.deadlineAt;
+    a.score = earnedOf(a).reduce((sum, x) => sum + x, 0);
+  }
+}
+
+/** Points earned per question: an Accepted Submit before the end, or exactly the right options. */
+function earnedOf(a: FakeAttempt): number[] {
+  const end = a.finishedAt ?? a.deadlineAt;
+  return a.questions.map((q) => {
+    if (q.type === 'CODING')
+      return fakeSubmissions.some(
+        (s) =>
+          s.attemptId === a.id &&
+          s.questionId === q.id &&
+          s.mode === 'SUBMIT' &&
+          !s.code.includes('WRONG') &&
+          !s.code.includes('SYNTAX') &&
+          s.receivedAt <= end,
+      )
+        ? q.points
+        : 0;
+    const mcq = fakeMcqs.find((m) => m.id === q.id)!;
+    const right = mcq.options.filter((o) => o.isCorrect).map((o) => o.position);
+    const chosen = a.answers.get(q.id) ?? [];
+    return chosen.length === right.length && right.every((p) => chosen.includes(p)) ? q.points : 0;
+  });
+}
+
+function mockChoice(user: User, body: Record<string, unknown>) {
+  const difficulty = typeof body.difficulty === 'string' ? body.difficulty : null;
+  const topics = Array.isArray(body.topics) ? (body.topics as string[]) : [];
+  const fits = (x: { difficulty: string; topics: string[] }) =>
+    (!difficulty || x.difficulty === difficulty) &&
+    (topics.length === 0 || x.topics.some((t) => topics.includes(t)));
+  const solved = solvedBy.get(user.id) ?? new Set();
+  return {
+    coding: fakeQuestions.filter((x) => fits(x) && !solved.has(x.id)),
+    mcq: fakeMcqs.filter(fits),
+    codingCount: Number(body.codingCount ?? 0),
+    mcqCount: Number(body.mcqCount ?? 0),
+    minutes: Number(body.minutes ?? 60),
+  };
+}
+
+function viewOf(a: FakeAttempt) {
+  return {
+    id: a.id,
+    kind: 'MOCK',
+    startedAt: a.startedAt,
+    deadlineAt: a.deadlineAt,
+    finishedAt: a.finishedAt,
+    serverTime: new Date().toISOString(),
+    questions: a.questions.map((q, i) => {
+      const coding = q.type === 'CODING' ? fakeQuestions.find((x) => x.id === q.id)! : null;
+      const mcq = q.type === 'MCQ' ? fakeMcqs.find((x) => x.id === q.id)! : null;
+      return {
+        position: i + 1,
+        points: q.points,
+        type: q.type,
+        coding: coding && {
+          id: coding.id,
+          slug: coding.slug,
+          title: coding.title,
+          difficulty: coding.difficulty,
+          topics: coding.topics,
+          solved: false,
+          statement: coding.statement,
+          signature: { name: 'solve', params: coding.params, returns: coding.returns },
+          samples: coding.samples,
+          starterCode: starter(coding),
+          timeLimitMs: 2000,
+          memoryLimitMb: 256,
+          compare: 'EXACT',
+          hintCount: 0,
+          hasSolution: false,
+        },
+        mcq: mcq && {
+          id: mcq.id,
+          title: mcq.title,
+          difficulty: mcq.difficulty,
+          statement: mcq.statement,
+          multiple: mcq.options.filter((o) => o.isCorrect).length > 1,
+          options: mcq.options.map((o) => ({ position: o.position, body: o.body })),
+        },
+      };
+    }),
+    answers: [...a.answers].map(([questionId, chosen]) => ({
+      questionId,
+      chosen,
+      secondsSpent: a.seconds.get(questionId) ?? 0,
+    })),
+  };
+}
+
+/** Mock tests and attempts; false when the route isn't one of them. */
+async function mockRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const path = new URL(req.url ?? '', 'http://fake').pathname;
+  if (req.method === 'POST' && path === '/__fake/expire') {
+    const body = await readBody(req);
+    const a = attempts.find((x) => x.id === body.id);
+    if (a) a.deadlineAt = new Date(Date.now() + 2000).toISOString();
+    return (send(res, a ? 200 : 404, {}), true);
+  }
+  if (!path.startsWith('/api/v1/mock-tests') && !path.startsWith('/api/v1/attempts')) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  const mine = attempts.filter((a) => a.userId === me.id);
+  mine.forEach(closeIfExpired);
+
+  if (req.method === 'POST' && path === '/api/v1/mock-tests/check') {
+    const c = mockChoice(me, await readBody(req));
+    return (
+      send(res, 200, {
+        coding: { wanted: c.codingCount, available: Math.min(c.coding.length, c.codingCount) },
+        mcq: { wanted: c.mcqCount, available: Math.min(c.mcq.length, c.mcqCount) },
+      }),
+      true
+    );
+  }
+  if (req.method === 'POST' && path === '/api/v1/mock-tests') {
+    const c = mockChoice(me, await readBody(req));
+    if (mine.some((a) => !a.finishedAt))
+      return (
+        fail(res, 409, 'MOCK_RUNNING', 'You already have a mock test running. Finish it first.'),
+        true
+      );
+    if (c.coding.length < c.codingCount || c.mcq.length < c.mcqCount)
+      return (
+        fail(
+          res,
+          409,
+          'NOT_ENOUGH_QUESTIONS',
+          `Only ${c.coding.length} unsolved coding questions and ${c.mcq.length} MCQs match. Choose fewer, or widen the difficulty and topics.`,
+        ),
+        true
+      );
+    const now = Date.now();
+    const a: FakeAttempt = {
+      id: crypto.randomUUID(),
+      userId: me.id,
+      startedAt: new Date(now).toISOString(),
+      deadlineAt: new Date(now + c.minutes * 60_000).toISOString(),
+      finishedAt: null,
+      minutes: c.minutes,
+      questions: [
+        ...c.coding.slice(0, c.codingCount).map((x) => ({
+          type: 'CODING' as const,
+          id: x.id,
+          points: codingPoints[x.difficulty],
+        })),
+        ...c.mcq.slice(0, c.mcqCount).map((x) => ({ type: 'MCQ' as const, id: x.id, points: 2 })),
+      ],
+      answers: new Map(),
+      seconds: new Map(),
+      notes: '',
+      score: null,
+    };
+    attempts.push(a);
+    return (send(res, 201, viewOf(a)), true);
+  }
+  if (req.method === 'GET' && path === '/api/v1/mock-tests') {
+    const mocks = mine.toReversed().map((a) => ({
+      id: a.id,
+      startedAt: a.startedAt,
+      deadlineAt: a.deadlineAt,
+      finishedAt: a.finishedAt,
+      minutes: a.minutes,
+      questionCount: a.questions.length,
+      score: a.score,
+      maxScore: a.questions.reduce((sum, q) => sum + q.points, 0),
+    }));
+    return (send(res, 200, { mocks }), true);
+  }
+
+  const m =
+    /^\/api\/v1\/attempts\/([^/]+)(?:\/(answers)\/([^/]+)|\/(activity|finish|report|notes))?$/.exec(
+      path,
+    );
+  const a = m && mine.find((x) => x.id === m[1]);
+  if (!m || !a) return (fail(res, 404, 'NOT_FOUND', "This test doesn't exist."), true);
+  const action = m[2] ?? m[4] ?? '';
+  const closed = () =>
+    fail(res, 409, 'ATTEMPT_FINISHED', 'This test has finished. Your answers were saved.');
+
+  if (req.method === 'GET' && action === '') return (send(res, 200, viewOf(a)), true);
+  if (req.method === 'PUT' && action === 'answers') {
+    if (a.finishedAt) return (closed(), true);
+    const body = await readBody(req);
+    a.answers.set(m[3]!, Array.isArray(body.chosen) ? (body.chosen as number[]) : []);
+    return (send(res, 204), true);
+  }
+  if (req.method === 'POST' && action === 'activity') {
+    if (a.finishedAt) return (closed(), true);
+    const body = await readBody(req);
+    const id = str(body.questionId);
+    a.seconds.set(id, (a.seconds.get(id) ?? 0) + Number(body.seconds ?? 0));
+    return (send(res, 204), true);
+  }
+  if (req.method === 'POST' && action === 'finish') {
+    if (!a.finishedAt) {
+      a.finishedAt = new Date().toISOString();
+      a.score = earnedOf(a).reduce((sum, x) => sum + x, 0);
+    }
+    return (send(res, 200, viewOf(a)), true);
+  }
+  if (req.method === 'GET' && action === 'report') {
+    if (!a.finishedAt)
+      return (fail(res, 403, 'NOT_ALLOWED', 'The report opens when the test ends.'), true);
+    const earned = earnedOf(a);
+    return (
+      send(res, 200, {
+        id: a.id,
+        startedAt: a.startedAt,
+        finishedAt: a.finishedAt,
+        secondsUsed: Math.round((Date.parse(a.finishedAt) - Date.parse(a.startedAt)) / 1000),
+        score: a.score,
+        maxScore: a.questions.reduce((sum, q) => sum + q.points, 0),
+        notes: a.notes,
+        questions: a.questions.map((q, i) => {
+          const coding = fakeQuestions.find((x) => x.id === q.id);
+          const mcq = fakeMcqs.find((x) => x.id === q.id);
+          const submits = fakeSubmissions.filter(
+            (s) => s.attemptId === a.id && s.questionId === q.id && s.mode === 'SUBMIT',
+          );
+          const chosen = a.answers.get(q.id) ?? [];
+          return {
+            position: i + 1,
+            questionId: q.id,
+            type: q.type,
+            title: coding?.title ?? mcq!.title,
+            slug: coding?.slug ?? null,
+            difficulty: coding?.difficulty ?? mcq!.difficulty,
+            points: q.points,
+            earned: earned[i],
+            secondsSpent: a.seconds.get(q.id) ?? 0,
+            submits: coding ? submits.length : null,
+            verdict: coding
+              ? earned[i]
+                ? 'ACCEPTED'
+                : submits.length > 0
+                  ? 'WRONG_ANSWER'
+                  : null
+              : null,
+            options: mcq
+              ? mcq.options.map((o) => ({ ...o, chosen: chosen.includes(o.position) }))
+              : null,
+            explanation: mcq?.explanation ?? null,
+          };
+        }),
+      }),
+      true
+    );
+  }
+  if (req.method === 'PATCH' && action === 'notes') {
+    a.notes = str((await readBody(req)).notes);
+    return (send(res, 204), true);
+  }
+  return (fail(res, 404, 'NOT_FOUND', "This test doesn't exist."), true);
+}
+
 createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
     if (await adminRoute(req, res)) return;
     if (await settingsRoute(req, res)) return;
     if (await questionRoute(req, res)) return;
+    if (await mockRoute(req, res)) return;
     switch (route) {
       case 'GET /readyz':
         return send(res, 200, { status: 'ok', database: 'ok' });
