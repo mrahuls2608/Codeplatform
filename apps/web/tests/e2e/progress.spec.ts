@@ -85,10 +85,19 @@ test.describe('judges page (ADMIN-3, ADMIN-4)', () => {
   }) => {
     const page = await admin(browser);
     await page.goto('/admin/system');
-    await expect(page.getByRole('link', { name: 'Judges' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'System' })).toHaveAttribute(
       'aria-current',
       'page',
     );
+    // Open alerts first, then backup ages (docs/architecture.md, section 12).
+    await expect(page.getByRole('region', { name: 'Alerts' })).toContainText(
+      'A submission has waited 72 s for a judge',
+    );
+    const backups = page.getByRole('region', { name: 'Backups' });
+    await expect(
+      backups.getByRole('term').filter({ hasText: 'Disk used' }).locator('+ dd'),
+    ).toHaveText('42%');
+    await axe(page);
     await expect(page.getByText('judge-1')).toBeVisible();
     await expect(
       page

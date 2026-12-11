@@ -4276,6 +4276,20 @@ export interface components {
         judged: number;
         judgeErrors: number;
       };
+      backups: {
+        enabled: boolean;
+        /** Format: date-time */
+        fullCopyAt: string | null;
+        /** Format: date-time */
+        logSentAt: string | null;
+        diskPercent: number | null;
+      };
+      alerts: {
+        kind: string;
+        message: string;
+        /** Format: date-time */
+        openedAt: string;
+      }[];
       recentErrors: {
         /** Format: uuid */
         submissionId: string;

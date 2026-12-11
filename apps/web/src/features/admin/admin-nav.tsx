@@ -7,7 +7,7 @@ import { cn } from '@/ui/cn';
 const links = [
   { href: '/admin/users', label: 'People' },
   { href: '/admin/audit-log', label: 'Audit log' },
-  { href: '/admin/system', label: 'Judges' },
+  { href: '/admin/system', label: 'System' },
 ] as const;
 
 export function AdminNav() {

@@ -4,10 +4,11 @@ import { requireAdmin } from '@/features/admin/require-admin';
 import { JudgeSwitch, RejudgeSubmission } from '@/features/admin/system-actions';
 import { serverApi } from '@/features/auth/server-api';
 import { Badge } from '@/ui/badge';
+import { Notice } from '@/ui/notice';
 
-export const metadata: Metadata = { title: 'Judges' };
+export const metadata: Metadata = { title: 'System' };
 
-/** Judges, the queue and recent judge errors (ADMIN-4). */
+/** Alerts, the queue, judges, backups and recent judge errors (ADMIN-4). */
 export default async function SystemPage() {
   const me = await requireAdmin();
   const timeZone = me.user.timeZone;
@@ -23,8 +24,25 @@ export default async function SystemPage() {
     { label: 'Judge errors in the last hour', value: system.lastHour.judgeErrors },
   ];
 
+  const b = system.backups;
+  const backupStats = [
+    { label: 'Newest full copy', value: b.fullCopyAt ? formatWhen(b.fullCopyAt, timeZone) : '—' },
+    { label: 'Log last sent', value: b.logSentAt ? formatWhen(b.logSentAt, timeZone) : '—' },
+    { label: 'Disk used', value: b.diskPercent === null ? '—' : `${b.diskPercent}%` },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
+      {system.alerts.length > 0 && (
+        <section aria-label="Alerts" className="flex flex-col gap-2">
+          {system.alerts.map((a) => (
+            <Notice key={a.kind} tone="warning" title="Needs attention">
+              {a.message}{' '}
+              <span className="text-muted">Since {formatWhen(a.openedAt, timeZone)}.</span>
+            </Notice>
+          ))}
+        </section>
+      )}
       <section aria-labelledby="queue-title" className="flex flex-col gap-3">
         <h2 id="queue-title" className="text-heading font-semibold">
           Queue
@@ -67,6 +85,30 @@ export default async function SystemPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="backups-title" className="flex flex-col gap-3">
+        <h2 id="backups-title" className="text-heading font-semibold">
+          Backups
+        </h2>
+        {b.enabled ? (
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {backupStats.map((s) => (
+              <div
+                key={s.label}
+                className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-4"
+              >
+                <dt className="text-small text-muted">{s.label}</dt>
+                <dd className="font-semibold tabular-nums">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="rounded-panel border border-line bg-surface p-6 text-muted">
+            Backups aren&apos;t turned on for this server. See the backup guide in
+            apps/api/deploy/backup.
+          </p>
         )}
       </section>
 

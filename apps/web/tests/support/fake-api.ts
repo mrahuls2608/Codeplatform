@@ -622,6 +622,19 @@ function systemStatus() {
     })),
     queue: { waiting: 3, running: 1, oldestWaitSeconds: 42 },
     lastHour: { judged: 120, judgeErrors: 1 },
+    backups: {
+      enabled: true,
+      fullCopyAt: new Date(now - 6 * 3_600_000).toISOString(),
+      logSentAt: new Date(now - 4 * 60_000).toISOString(),
+      diskPercent: 42,
+    },
+    alerts: [
+      {
+        kind: 'QUEUE_WAIT',
+        message: 'A submission has waited 72 s for a judge (limit 60 s).',
+        openedAt: new Date(now - 120_000).toISOString(),
+      },
+    ],
     recentErrors: [
       {
         submissionId: '00000000-0000-4000-8000-0000000000e1',
