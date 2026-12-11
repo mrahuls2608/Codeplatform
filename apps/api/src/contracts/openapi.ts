@@ -32,6 +32,16 @@ import {
 import { errorBodySchema } from './errors.js';
 import { healthSchema, readinessSchema } from './health.js';
 import {
+  hintParamsSchema,
+  hintSchema,
+  questionDetailSchema,
+  questionListSchema,
+  questionQuerySchema,
+  slugParamsSchema,
+  solutionSchema,
+  topicListSchema,
+} from './questions.js';
+import {
   createSubmissionBodySchema,
   submissionIdParamsSchema,
   submissionListSchema,
@@ -420,6 +430,67 @@ export function buildOpenApiDocument() {
       200: { description: 'A page of entries', content: json(auditLogSchema) },
       400: error('VALIDATION_FAILED'),
       ...adminErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/questions',
+    tags: ['Questions'],
+    summary: 'Published coding questions; filters combine',
+    description: 'solved filters only for signed-in people. 50 a page, oldest first.',
+    request: { query: questionQuerySchema },
+    responses: {
+      200: { description: 'One page', content: json(questionListSchema) },
+      400: error('VALIDATION_FAILED'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/topics',
+    tags: ['Questions'],
+    summary: 'Topics of published coding questions, with counts',
+    responses: { 200: { description: 'Every topic', content: json(topicListSchema) } },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/questions/{slug}',
+    tags: ['Questions'],
+    summary: 'A published question with samples and starter code in every language',
+    request: { params: slugParamsSchema },
+    responses: {
+      200: { description: 'The question', content: json(questionDetailSchema) },
+      404: error('NOT_FOUND: drafts, private and archived questions too'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/questions/{slug}/hints/{number}',
+    tags: ['Questions'],
+    summary: 'One hint, by number',
+    security: [{ [session.name]: [] }],
+    request: { params: hintParamsSchema },
+    responses: {
+      200: { description: 'The hint', content: json(hintSchema) },
+      401: error('NOT_SIGNED_IN'),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/questions/{slug}/solution',
+    tags: ['Questions'],
+    summary: 'The written solution',
+    security: [{ [session.name]: [] }],
+    request: { params: slugParamsSchema },
+    responses: {
+      200: { description: 'The solution', content: json(solutionSchema) },
+      401: error('NOT_SIGNED_IN'),
+      404: error('NOT_FOUND'),
     },
   });
 

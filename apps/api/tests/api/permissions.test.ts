@@ -51,6 +51,12 @@ const table: Record<string, Who> = {
   'PATCH /api/v1/admin/users/:id': 'admin',
   'GET /api/v1/admin/audit-log': 'admin',
 
+  'GET /api/v1/questions': 'public',
+  'GET /api/v1/topics': 'public',
+  'GET /api/v1/questions/:slug': 'public',
+  'GET /api/v1/questions/:slug/hints/:number': 'user',
+  'GET /api/v1/questions/:slug/solution': 'user',
+
   'POST /api/v1/submissions': 'user',
   'GET /api/v1/submissions': 'user',
   'GET /api/v1/submissions/:id': 'user',
@@ -110,7 +116,9 @@ describe('permission table', () => {
       .replace(':id', randomUUID())
       .replace(':submissionId', randomUUID())
       .replace(':email', 'nobody%40example.com')
-      .replace(':username', 'nobody');
+      .replace(':username', 'nobody')
+      .replace(':slug', 'no-such-question')
+      .replace(':number', '1');
 
   test.each(Object.entries(table))('%s is for %s', async (route, who) => {
     const [method, path] = route.split(' ') as [string, string];

@@ -31,6 +31,11 @@ describe('OpenAPI document', () => {
       '/api/v1/admin/users',
       '/api/v1/admin/users/{id}',
       '/api/v1/admin/audit-log',
+      '/api/v1/questions',
+      '/api/v1/topics',
+      '/api/v1/questions/{slug}',
+      '/api/v1/questions/{slug}/hints/{number}',
+      '/api/v1/questions/{slug}/solution',
       '/api/v1/submissions',
       '/api/v1/submissions/{id}',
     ]);
