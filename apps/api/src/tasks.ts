@@ -2,7 +2,11 @@ import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, type DatabaseHandle } from './db/client.js';
 import { deleteExpiredRateLimits } from './http/rate-limit.js';
 import { createLogger, type Logger } from './logger.js';
-import { deleteExpiredSessions, deleteOldEmailTokens } from './modules/auth/index.js';
+import {
+  deleteExpiredSessions,
+  deleteOldEmailTokens,
+  deleteOldOAuthSignups,
+} from './modules/auth/index.js';
 
 export type ScheduledTask = {
   /** Unique name; also picks the advisory lock, so two copies never overlap. */
@@ -35,6 +39,14 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const removed = await deleteOldEmailTokens(db);
       logger.info({ removed }, 'Deleted old email links');
+    },
+  },
+  {
+    name: 'delete-old-oauth-signups',
+    everyMs: 60 * 60 * 1000,
+    run: async ({ db }, logger) => {
+      const removed = await deleteOldOAuthSignups(db);
+      logger.info({ removed }, 'Deleted unfinished Google and GitHub sign-ups');
     },
   },
 ];

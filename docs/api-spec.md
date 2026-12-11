@@ -45,9 +45,11 @@ Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file, `apps/ap
 | `POST /auth/register` | Public | `{ username, email, password }` → user, and signs in |
 | `POST /auth/login` | Public | `{ email, password }` → user |
 | `POST /auth/logout` | User | Ends the session |
-| `GET /auth/oauth/:provider` | Public | Starts Google or GitHub sign-in, with `?returnTo=` |
-| `GET /auth/oauth/:provider/callback` | Public | Finishes it |
-| `POST /auth/oauth/complete` | Public | `{ username }` for a first sign-in |
+| `GET /auth/oauth/providers` | Public | The providers whose keys are set, in button order |
+| `GET /auth/oauth/:provider` | Public | Starts Google or GitHub sign-in, with `?returnTo=` (a page link, not a fetch) |
+| `GET /auth/oauth/:provider/callback` | Public | Finishes it; redirects to `returnTo`, `/signup/finish` or `/signin?error=` |
+| `GET /auth/oauth/signup` | Public | The first sign-in waiting for a username: provider, email, suggested username |
+| `POST /auth/oauth/complete` | Public | `{ username }` for a first sign-in → `{ user, returnTo }`, and signs in |
 | `GET /auth/me` | User | User, emails, role and workspaces |
 | `POST /auth/emails` | User | Adds an email and sends a link |
 | `POST /auth/emails/verify` | Public | `{ token }` |

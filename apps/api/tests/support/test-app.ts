@@ -4,6 +4,7 @@ import { errorBodySchema, type ErrorCode } from '../../src/contracts/errors.js';
 import { createDatabase, type DatabaseHandle } from '../../src/db/client.js';
 import { createMemoryMailer } from '../../src/email/mailer.js';
 import { createLogger } from '../../src/logger.js';
+import type { OAuthProviders } from '../../src/modules/auth/index.js';
 
 export const testOrigin = 'http://localhost:3000';
 export const silentLogger = createLogger({ logLevel: 'silent', env: 'test' });
@@ -16,7 +17,7 @@ export function useTestDatabase(): DatabaseHandle {
 }
 
 /** The real app wired to the test database. */
-export function useTestApp() {
+export function useTestApp(options: { oauthProviders?: OAuthProviders } = {}) {
   const database = useTestDatabase();
   const mailer = createMemoryMailer();
   const app = createApp({
@@ -24,6 +25,7 @@ export function useTestApp() {
     database,
     logger: silentLogger,
     mailer,
+    oauthProviders: options.oauthProviders ?? {},
   });
   return { app, database, mailer };
 }

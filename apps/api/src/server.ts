@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
 import { createSmtpMailer } from './email/mailer.js';
+import { createProviders } from './modules/auth/index.js';
 import { createLogger } from './logger.js';
 
 const shutdownGraceMs = 10_000;
@@ -21,7 +22,9 @@ function start(): void {
   const logger = createLogger(config);
   const database = createDatabase({ url: config.databaseUrl, max: config.databasePoolMax });
   const mailer = createSmtpMailer({ url: config.smtpUrl, from: config.emailFrom });
-  const app = createApp({ config, database, logger, mailer });
+  const oauthProviders = createProviders(config.oauth);
+  logger.info({ providers: Object.keys(oauthProviders) }, 'Sign-in providers');
+  const app = createApp({ config, database, logger, mailer, oauthProviders });
 
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port, env: config.env }, 'API listening');

@@ -68,9 +68,23 @@ CREATE UNIQUE INDEX user_emails_primary_key ON user_emails (user_id) WHERE is_pr
 
 CREATE TABLE oauth_identities (
   provider    text NOT NULL CHECK (provider IN ('GOOGLE','GITHUB')),
-  provider_id text NOT NULL,
+  provider_id text NOT NULL,              -- Google sub or GitHub user ID, never the email
   user_id     uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (provider, provider_id)
+);
+CREATE UNIQUE INDEX oauth_identities_user_provider_key ON oauth_identities (user_id, provider);
+
+-- A first Google or GitHub sign-in waiting for a username; 30 minutes.
+CREATE TABLE oauth_signups (
+  token_hash         bytea PRIMARY KEY,
+  provider           text NOT NULL CHECK (provider IN ('GOOGLE','GITHUB')),
+  provider_id        text NOT NULL,
+  email              text NOT NULL,        -- verified by the provider
+  suggested_username text,
+  return_to          text NOT NULL,
+  expires_at         timestamptz NOT NULL,
+  created_at         timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE sessions (

@@ -78,6 +78,36 @@ export const resetPasswordBodySchema = z
   })
   .meta({ id: 'ResetPasswordBody' });
 
+// Google and GitHub sign-in (task 2.3).
+export const oauthProviderKeySchema = z.enum(['google', 'github']);
+
+export const oauthProvidersSchema = z
+  .object({
+    providers: z.array(z.object({ key: oauthProviderKeySchema, label: z.string() })),
+  })
+  .meta({ id: 'OAuthProviders', description: 'The sign-in providers turned on, in button order.' });
+
+export const oauthSignupSchema = z
+  .object({
+    provider: z.enum(['GOOGLE', 'GITHUB']),
+    /** Verified by the provider. */
+    email: z.email(),
+    suggestedUsername: z.string().nullable(),
+  })
+  .meta({ id: 'OAuthSignup', description: 'A first sign-in waiting for a username.' });
+
+export const oauthCompleteBodySchema = z
+  .strictObject({ username: z.string({ error: 'Choose a username.' }).trim() })
+  .meta({ id: 'OAuthCompleteBody' });
+
+export const oauthCompleteSchema = z
+  .object({
+    user: userSchema,
+    /** The page the person started from, checked to be on this site. */
+    returnTo: z.string(),
+  })
+  .meta({ id: 'OAuthComplete' });
+
 export type User = z.infer<typeof userSchema>;
 export type Me = z.infer<typeof meSchema>;
 export type UserEmail = z.infer<typeof userEmailSchema>;

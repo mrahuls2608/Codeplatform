@@ -29,6 +29,7 @@ describe('health checks', () => {
       database: down,
       logger: silentLogger,
       mailer: createMemoryMailer(),
+      oauthProviders: {},
     });
 
     test('/readyz returns 503 and names the database', async () => {

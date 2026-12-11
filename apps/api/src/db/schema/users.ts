@@ -110,3 +110,52 @@ export const emailTokens = pgTable(
     check('email_tokens_purpose_check', sql`${t.purpose} IN ('VERIFY','RESET')`),
   ],
 );
+
+export const oauthProviders = ['GOOGLE', 'GITHUB'] as const;
+export type OAuthProviderName = (typeof oauthProviders)[number];
+
+/**
+ * A Google or GitHub account connected to a person. `providerId` is the
+ * provider's own, stable ID (Google `sub`, GitHub user ID), never the email,
+ * which can change. One account per provider per person.
+ */
+export const oauthIdentities = pgTable(
+  'oauth_identities',
+  {
+    provider: text({ enum: oauthProviders }).notNull(),
+    providerId: text().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: time().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.providerId] }),
+    uniqueIndex('oauth_identities_user_provider_key').on(t.userId, t.provider),
+    check('oauth_identities_provider_check', sql`${t.provider} IN ('GOOGLE','GITHUB')`),
+  ],
+);
+
+/**
+ * A first Google or GitHub sign-in waiting for the person to choose a
+ * username (AC-AUTH-2.1). The browser holds the token in a cookie; only its
+ * hash is stored. Lasts 30 minutes.
+ */
+export const oauthSignups = pgTable(
+  'oauth_signups',
+  {
+    tokenHash: bytea().notNull(),
+    provider: text({ enum: oauthProviders }).notNull(),
+    providerId: text().notNull(),
+    /** Verified by the provider; lower case. */
+    email: text().notNull(),
+    suggestedUsername: text(),
+    returnTo: text().notNull(),
+    expiresAt: time().notNull(),
+    createdAt: time().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tokenHash] }),
+    check('oauth_signups_provider_check', sql`${t.provider} IN ('GOOGLE','GITHUB')`),
+  ],
+);

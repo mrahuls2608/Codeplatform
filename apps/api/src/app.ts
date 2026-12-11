@@ -10,7 +10,7 @@ import { requireSameOrigin } from './http/origin.js';
 import { rateLimit } from './http/rate-limit.js';
 import { requestId } from './http/request-id.js';
 import type { Logger } from './logger.js';
-import { authRoutes, loadSession } from './modules/auth/index.js';
+import { authRoutes, loadSession, oauthRoutes, type OAuthProviders } from './modules/auth/index.js';
 import { healthRoutes } from './modules/health/index.js';
 
 export const apiBasePath = '/api/v1';
@@ -23,13 +23,21 @@ export type AppDependencies = {
   database: DatabaseHandle;
   logger: Logger;
   mailer: Mailer;
+  /** Google and GitHub, when their keys are set. */
+  oauthProviders: OAuthProviders;
 };
 
 /**
  * Builds the Express app without listening, so tests can call it directly.
  * Order matters: request ID and logs first, the one error handler last.
  */
-export function createApp({ config, database, logger, mailer }: AppDependencies): Express {
+export function createApp({
+  config,
+  database,
+  logger,
+  mailer,
+  oauthProviders,
+}: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -89,6 +97,15 @@ export function createApp({ config, database, logger, mailer }: AppDependencies)
     }),
   );
   api.use(authRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
+  api.use(
+    oauthRoutes({
+      db: database.db,
+      providers: oauthProviders,
+      appOrigin: config.appOrigin,
+      // The site forwards /api to this app, so the API's public address is on the site.
+      apiUrl: `${config.appOrigin}${apiBasePath}`,
+    }),
+  );
   api.use(notFoundHandler);
   app.use(apiBasePath, api);
 

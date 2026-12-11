@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       trustProxy: 'loopback',
       smtpUrl: 'smtp://localhost:1025',
       emailFrom: 'CodePlatform <no-reply@codeplatform.local>',
+      oauth: { google: undefined, github: undefined },
     });
   });
 
@@ -63,5 +64,29 @@ describe('loadConfig', () => {
     const run = () => loadConfig({ ...valid, SMTP_URL: 'https://user:app-pass@example.com' });
     expect(run).toThrow(/SMTP_URL/);
     expect(run).not.toThrow(/app-pass/);
+  });
+
+  test('turns on Google and GitHub sign-in only when both values are set', () => {
+    const config = loadConfig({
+      ...valid,
+      GOOGLE_CLIENT_ID: 'google-id.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'google-secret',
+      GITHUB_CLIENT_ID: '',
+      GITHUB_CLIENT_SECRET: '',
+    });
+    expect(config.oauth.google).toEqual({
+      clientId: 'google-id.apps.googleusercontent.com',
+      clientSecret: 'google-secret',
+    });
+    expect(config.oauth.github).toBeUndefined();
+  });
+
+  test('half a provider pair is an error that names the missing half', () => {
+    const run = () =>
+      loadConfig({ ...valid, GITHUB_CLIENT_ID: 'gh-id', GOOGLE_CLIENT_SECRET: 'g-secret-value' });
+    expect(run).toThrow(ConfigError);
+    expect(run).toThrow('GITHUB_CLIENT_SECRET: set it too, or remove GITHUB_CLIENT_ID');
+    expect(run).toThrow('GOOGLE_CLIENT_ID: set it too, or remove GOOGLE_CLIENT_SECRET');
+    expect(run).not.toThrow('g-secret-value');
   });
 });

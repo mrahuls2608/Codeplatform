@@ -8,17 +8,17 @@ import { hashPassword, passwordProblem, verifyNothing, verifyPassword } from './
 import { createSession, type SessionUser } from './sessions.js';
 import { usernameProblem } from './username.js';
 
-const emailTaken = () =>
+export const emailTaken = () =>
   new AppError('EMAIL_TAKEN', 'This email is already registered.', {
     fields: { email: 'This email is already registered. Sign in instead.' },
   });
-const usernameTaken = () =>
+export const usernameTaken = () =>
   new AppError('USERNAME_TAKEN', 'This username is taken.', {
     fields: { username: 'This username is taken. Try another.' },
   });
 
 /** The driver's error, which Drizzle wraps in its own error as `cause`. */
-function databaseError(error: unknown): DatabaseError | undefined {
+export function databaseError(error: unknown): DatabaseError | undefined {
   for (let e = error; e instanceof Error; e = e.cause) {
     if (e instanceof DatabaseError) return e;
   }
@@ -39,7 +39,7 @@ export function toUser(user: SessionUser): User {
   };
 }
 
-const userColumns = {
+export const userColumns = {
   id: users.id,
   username: users.username,
   role: users.role,
