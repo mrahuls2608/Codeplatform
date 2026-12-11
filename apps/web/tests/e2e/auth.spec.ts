@@ -32,7 +32,10 @@ test.describe('top bar', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeVisible();
     await expect(page.getByText(`Personal · ${person.username}`)).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'My questions' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
+    await page.keyboard.press('End');
     await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
     await page.keyboard.press('Enter');
 

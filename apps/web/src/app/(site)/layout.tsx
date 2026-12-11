@@ -33,7 +33,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </nav>
           {/* Mock tests · Contests · Rankings arrive with their pages. */}
           <Suspense>
-            <AccountArea username={me?.user.username ?? null} isAdmin={me?.user.role === 'ADMIN'} />
+            <AccountArea
+              username={me?.user.username ?? null}
+              isAdmin={me?.user.role === 'ADMIN'}
+              isReviewer={me?.user.role === 'ADMIN' || me?.user.role === 'REVIEWER'}
+            />
           </Suspense>
         </div>
       </header>

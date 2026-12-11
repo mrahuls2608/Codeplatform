@@ -8,13 +8,12 @@ export type TextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
   ref?: Ref<HTMLTextAreaElement>;
 };
 
-/** Several lines of text. Inside a Field it takes the Field's label and state. */
-export function TextArea({ className, ref, rows = 3, ...rest }: TextAreaProps) {
+/** Several lines of text. Inside a Field it takes the Field's id, description and state. */
+export function TextArea({ className, ref, ...rest }: TextAreaProps) {
   const field = useField();
   return (
     <textarea
       ref={ref}
-      rows={rows}
       id={field?.controlId}
       aria-describedby={field?.describedBy}
       aria-invalid={field?.invalid || undefined}

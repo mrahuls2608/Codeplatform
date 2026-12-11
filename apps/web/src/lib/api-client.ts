@@ -22,8 +22,8 @@ type SuccessBody<Op> = Op extends { responses: infer R }
 type RequestBody<Op> = Op extends { requestBody?: infer B } ? JsonContent<NonNullable<B>> : never;
 
 type PostArgs<Op> = [RequestBody<Op>] extends [never]
-  ? [body?: undefined, init?: RequestInit]
-  : [body: RequestBody<Op>, init?: RequestInit];
+  ? [body?: undefined, init?: RequestOptions]
+  : [body: RequestBody<Op>, init?: RequestOptions];
 
 export type ApiResponse<M extends Method, P extends PathsWith<M>> = SuccessBody<paths[P][M]>;
 export type ApiBody<M extends Method, P extends PathsWith<M>> = RequestBody<paths[P][M]>;
@@ -148,6 +148,9 @@ export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiC
     post<P extends PathsWith<'post'>>(path: P, ...args: PostArgs<paths[P]['post']>) {
       const [body, init] = args;
       return request<ApiResponse<'post', P>>('post', path, body, init);
+    },
+    put<P extends PathsWith<'put'>>(path: P, body: ApiBody<'put', P>, options?: RequestOptions) {
+      return request<ApiResponse<'put', P>>('put', path, body, options);
     },
     patch<P extends PathsWith<'patch'>>(
       path: P,

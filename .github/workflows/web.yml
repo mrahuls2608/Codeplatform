@@ -136,7 +136,10 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Accounts and email links through the real API
+      - name: Accounts, email links and writing questions through the real API
+        env:
+          # The authoring test gives a reviewer their role with the API's set-role command.
+          DATABASE_URL: postgres://codeplatform:codeplatform@127.0.0.1:5432/codeplatform
         run: pnpm exec playwright test -c playwright.fullstack.config.ts
 
       - name: API log

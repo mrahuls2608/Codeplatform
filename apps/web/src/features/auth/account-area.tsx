@@ -20,11 +20,18 @@ const linkButton =
 export function AccountArea({
   username,
   isAdmin = false,
+  isReviewer = false,
 }: {
   username: string | null;
   isAdmin?: boolean;
+  /** Reviewers and admins. */
+  isReviewer?: boolean;
 }) {
-  return username ? <AccountMenu username={username} isAdmin={isAdmin} /> : <SignInLinks />;
+  return username ? (
+    <AccountMenu username={username} isAdmin={isAdmin} isReviewer={isReviewer} />
+  ) : (
+    <SignInLinks />
+  );
 }
 
 function SignInLinks() {
@@ -50,7 +57,15 @@ function SignInLinks() {
   );
 }
 
-function AccountMenu({ username, isAdmin }: { username: string; isAdmin: boolean }) {
+function AccountMenu({
+  username,
+  isAdmin,
+  isReviewer,
+}: {
+  username: string;
+  isAdmin: boolean;
+  isReviewer: boolean;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [signingOut, setSigningOut] = useState(false);
@@ -86,6 +101,8 @@ function AccountMenu({ username, isAdmin }: { username: string; isAdmin: boolean
       items={[
         { type: 'label', label: `Personal · ${username}` },
         { type: 'separator' },
+        { label: 'My questions', onSelect: () => router.push('/my-questions') },
+        ...(isReviewer ? [{ label: 'Review', onSelect: () => router.push('/review') }] : []),
         { label: 'Settings', onSelect: () => router.push('/settings') },
         ...(isAdmin
           ? [
