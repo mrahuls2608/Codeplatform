@@ -39,7 +39,7 @@ export const workspaceSchema = z
     freeEventsLeft: z.int().min(0).max(FREE_EVENTS),
     createdAt: z.iso.datetime(),
     /** The open transfer, shown to the owner only. */
-    transfer: transferSchema.nullable(),
+    transfer: z.union([transferSchema, z.null()]),
   })
   .meta({ id: 'Workspace' });
 

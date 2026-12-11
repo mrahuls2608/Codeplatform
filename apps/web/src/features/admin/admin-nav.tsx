@@ -7,6 +7,7 @@ import { cn } from '@/ui/cn';
 const links = [
   { href: '/admin/users', label: 'People' },
   { href: '/admin/workspaces', label: 'Accounts' },
+  { href: '/admin/transfers', label: 'Transfers' },
   { href: '/admin/audit-log', label: 'Audit log' },
   { href: '/admin/system', label: 'System' },
 ] as const;

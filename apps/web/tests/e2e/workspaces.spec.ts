@@ -120,7 +120,7 @@ test.describe('contest and company accounts (ACC-1, ACC-2, ACC-5)', () => {
     const dialog = admin.getByRole('dialog');
     await dialog.getByLabel('Reason').fill('Checked the club page');
     await dialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(admin.getByText(`${club} approved`)).toBeVisible();
+    await expect(admin.getByText(`${club} approved`).first()).toBeVisible();
 
     await owner.goto(clubUrl);
     await expect(owner.getByText('Active', { exact: true })).toBeVisible();
@@ -137,5 +137,74 @@ test.describe('contest and company accounts (ACC-1, ACC-2, ACC-5)', () => {
     const stranger = await (await browser.newContext()).newPage();
     await signUp(stranger);
     expect((await stranger.goto(owner.url()))?.status()).toBe(404);
+  });
+
+  test('hand an account to a new owner: confirm, accept, approve (ACC-6)', async ({ browser }) => {
+    const domain = uniqueDomain();
+    const owner = await (await browser.newContext()).newPage();
+    const ownerPerson = await member(owner, domain);
+    await owner.goto('/organizations/new?type=COMPANY');
+    await owner.getByLabel('Name').fill('Handover Ltd');
+    await owner.getByRole('button', { name: 'Create account' }).click();
+    await expect(owner.getByRole('heading', { level: 1, name: 'Handover Ltd' })).toBeVisible();
+    const accountUrl = owner.url();
+    const workspaceId = accountUrl.split('/').pop()!;
+
+    // Another domain is refused (AC-ACC-6.3).
+    await owner.getByLabel("New owner's email").fill('someone@elsewhere.in');
+    await owner.getByLabel('Your password').fill('violet-tram-harbour-42');
+    await owner.getByRole('button', { name: 'Start transfer' }).click();
+    await expect(owner.getByText(`Use an email at ${domain}.`)).toBeVisible();
+
+    const nextPage = await (await browser.newContext()).newPage();
+    const next = await member(nextPage, domain);
+    await owner.getByLabel("New owner's email").fill(next.email);
+    await owner.getByRole('button', { name: 'Start transfer' }).click();
+    const steps = owner.getByRole('list', { name: 'Transfer progress' });
+    await expect(steps.getByText('Registered email confirms, waiting')).toBeVisible();
+    await axe(owner);
+
+    const tokens = async () =>
+      (await (
+        await owner.request.get(`${fake}/__fake/transfer-tokens?workspaceId=${workspaceId}`)
+      ).json()) as { confirm?: string; accept?: string };
+
+    await owner.goto(`/transfers/confirm?token=${(await tokens()).confirm}`);
+    await axe(owner);
+    await owner.getByRole('button', { name: 'Confirm transfer' }).click();
+    await expect(owner.getByText('Transfer confirmed')).toBeVisible();
+
+    await nextPage.goto(`/transfers/accept?token=${(await tokens()).accept}`);
+    await nextPage.getByRole('button', { name: 'Accept ownership' }).click();
+    await expect(nextPage.getByText('Accepted', { exact: true })).toBeVisible();
+
+    const admin = await (await browser.newContext()).newPage();
+    const adminPerson = await signUp(admin);
+    await admin.request.post(`${fake}/__fake/role`, {
+      data: { email: adminPerson.email, role: 'ADMIN' },
+    });
+    await admin.goto('/admin/transfers');
+    await axe(admin);
+    await admin.getByRole('button', { name: 'Approve transfer of Handover Ltd' }).click();
+    const dialog = admin.getByRole('dialog');
+    await dialog.getByLabel('Reason').fill('All three steps done');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await expect(admin.getByText('Handover Ltd handed over').first()).toBeVisible();
+
+    // The old owner loses access at once; the new one sees it in the switcher (AC-ACC-6.2).
+    expect((await owner.goto(accountUrl))?.status()).toBe(404);
+    await nextPage.goto('/');
+    await openMenu(nextPage, next.username);
+    await nextPage.getByRole('menuitem', { name: 'Handover Ltd · Company' }).click();
+    await expect(nextPage.getByText('Owner', { exact: true })).toBeVisible();
+    expect(ownerPerson.username).not.toBe(next.username);
+  });
+
+  test('a used transfer link says so', async ({ page }) => {
+    await page.goto('/transfers/confirm?token=nope');
+    await page.getByRole('button', { name: 'Confirm transfer' }).click();
+    await expect(page.getByText('This link has expired or was already used')).toBeVisible();
+    await page.goto('/transfers/accept?token=nope');
+    await expect(page.getByText('Sign in to accept')).toBeVisible();
   });
 });

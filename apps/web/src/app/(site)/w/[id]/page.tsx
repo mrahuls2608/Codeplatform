@@ -5,6 +5,7 @@ import { authHref } from '@/features/auth/return-to';
 import { serverApi } from '@/features/auth/server-api';
 import { SettingsSection } from '@/features/settings/section';
 import { roleLabel, statusLabel, statusTone, typeLabel } from '@/features/workspaces/labels';
+import { TransferPanel } from '@/features/workspaces/transfer-panel';
 import { CloseWorkspace, WorkspaceDetailsForm } from '@/features/workspaces/workspace-settings';
 import { ApiError } from '@/lib/api-client';
 import { Badge } from '@/ui/badge';
@@ -75,6 +76,13 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
         <>
           <SettingsSection id="details" title="Details">
             <WorkspaceDetailsForm workspace={workspace} />
+          </SettingsSection>
+          <SettingsSection
+            id="transfer"
+            title="Hand over ownership"
+            intro="Your registered email confirms, the new owner accepts, then we approve it."
+          >
+            <TransferPanel workspace={workspace} hasPassword={me.signIn.includes('PASSWORD')} />
           </SettingsSection>
           <SettingsSection
             id="close"

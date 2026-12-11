@@ -351,6 +351,20 @@ type FakeWorkspace = {
   owner: User;
   ownerEmail: string;
   createdAt: string;
+  transfer?: FakeTransfer;
+};
+type FakeTransfer = {
+  id: string;
+  toEmail: string;
+  startedByAdmin: boolean;
+  ownerConfirmed: boolean;
+  accepted: boolean;
+  acceptedBy?: User;
+  notBefore: string | null;
+  expiresAt: string;
+  createdAt: string;
+  /** confirm, accept and object links; read by tests via /__fake/transfer-tokens. */
+  tokens: { confirm?: string; accept?: string; object?: string };
 };
 const workspaces: FakeWorkspace[] = [];
 const personalProviders = new Set(['gmail.com', 'outlook.com', 'yahoo.com', 'hotmail.com']);
@@ -358,7 +372,23 @@ const personalProviders = new Set(['gmail.com', 'outlook.com', 'yahoo.com', 'hot
 /** Last two labels; enough for the test addresses. */
 const mainDomainOf = (email: string) => email.split('@')[1]!.split('.').slice(-2).join('.');
 
+const toTransfer = (w: FakeWorkspace, t: FakeTransfer) => ({
+  id: t.id,
+  workspaceId: w.id,
+  workspaceName: w.name,
+  workspaceType: w.type,
+  toEmail: t.toEmail,
+  startedByAdmin: t.startedByAdmin,
+  status: 'OPEN' as const,
+  ownerConfirmed: t.ownerConfirmed,
+  accepted: t.accepted,
+  notBefore: t.notBefore,
+  expiresAt: t.expiresAt,
+  createdAt: t.createdAt,
+});
+
 const toWorkspace = (w: FakeWorkspace) => ({
+  transfer: w.transfer ? toTransfer(w, w.transfer) : null,
   id: w.id,
   type: w.type,
   name: w.name,
@@ -376,8 +406,144 @@ const openWorkspacesOf = (user: User) =>
     .map((w) => ({ id: w.id, type: w.type, name: w.name, role: 'OWNER' as const }));
 
 /** Contest and company accounts, with the one-per-domain rule (ACC-1, ACC-5). */
+function newTransfer(w: FakeWorkspace, toEmail: string, byAdmin: boolean): FakeTransfer {
+  const day = 24 * 60 * 60 * 1000;
+  return {
+    id: randomUUID(),
+    toEmail,
+    startedByAdmin: byAdmin,
+    ownerConfirmed: false,
+    accepted: false,
+    notBefore: byAdmin ? new Date(Date.now() + 7 * day).toISOString() : null,
+    expiresAt: new Date(Date.now() + 7 * day).toISOString(),
+    createdAt: new Date().toISOString(),
+    tokens: byAdmin ? { accept: randomUUID(), object: randomUUID() } : { confirm: randomUUID() },
+  };
+}
+
+/** Ownership transfers (ACC-6), with the same order of steps as the real API. */
+async function transferRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const path = url.pathname;
+  const badLink = () => fail(res, 400, 'BAD_TOKEN', 'This link has expired or was already used.');
+  const byToken = (kind: 'confirm' | 'accept' | 'object', token: string) =>
+    workspaces.find((w) => w.transfer && w.transfer.tokens[kind] === token);
+
+  if (req.method === 'GET' && path === '/__fake/transfer-tokens') {
+    const w = workspaces.find((x) => x.id === url.searchParams.get('workspaceId'));
+    return (send(res, 200, w?.transfer?.tokens ?? {}), true);
+  }
+  if (req.method === 'POST' && path === '/api/v1/transfers/confirm') {
+    const w = byToken('confirm', str((await readBody(req)).token));
+    if (!w) return (badLink(), true);
+    w.transfer!.ownerConfirmed = true;
+    w.transfer!.tokens = { accept: randomUUID() };
+    return (send(res, 200, { workspaceName: w.name, workspaceType: w.type }), true);
+  }
+  if (req.method === 'POST' && path === '/api/v1/transfers/object') {
+    const w = byToken('object', str((await readBody(req)).token));
+    if (!w) return (badLink(), true);
+    delete w.transfer;
+    return (send(res, 204), true);
+  }
+  if (req.method === 'POST' && path === '/api/v1/transfers/accept') {
+    const me = sessionUser(req);
+    if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    const w = byToken('accept', str((await readBody(req)).token));
+    if (!w) return (badLink(), true);
+    if (me.email !== w.transfer!.toEmail)
+      return (
+        fail(
+          res,
+          403,
+          'NOT_ALLOWED',
+          `Sign in with ${w.transfer!.toEmail}, then open the link again.`,
+        ),
+        true
+      );
+    w.transfer!.accepted = true;
+    w.transfer!.acceptedBy = me;
+    w.transfer!.tokens = { ...w.transfer!.tokens, accept: undefined };
+    return (send(res, 200, toTransfer(w, w.transfer!)), true);
+  }
+
+  const me = sessionUser(req);
+  const transferMatch = /^\/api\/v1\/workspaces\/([^/]+)\/transfer$/.exec(path);
+  if (transferMatch) {
+    if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    const w = workspaces.find((x) => x.id === transferMatch[1] && x.owner === me);
+    if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+    if (req.method === 'DELETE') {
+      delete w.transfer;
+      return (send(res, 204), true);
+    }
+    const body = await readBody(req);
+    const toEmail = str(body.toEmail).trim().toLowerCase();
+    if (w.domain && mainDomainOf(toEmail) !== w.domain)
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { toEmail: `Use an email at ${w.domain}.` },
+        }),
+        true
+      );
+    if (str(body.password) !== me.password)
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { password: 'This password is wrong.' },
+        }),
+        true
+      );
+    if (w.transfer)
+      return (
+        fail(res, 409, 'TRANSFER_OPEN', 'This account already has a transfer in progress.'),
+        true
+      );
+    w.transfer = newTransfer(w, toEmail, false);
+    return (send(res, 201, toTransfer(w, w.transfer)), true);
+  }
+
+  if (path.startsWith('/api/v1/admin/transfers')) {
+    if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    if (me.role !== 'ADMIN')
+      return (fail(res, 403, 'NOT_ALLOWED', "You don't have access to this."), true);
+    if (req.method === 'GET') {
+      const list = workspaces
+        .filter((w) => w.transfer)
+        .map((w) => ({
+          ...toTransfer(w, w.transfer!),
+          fromUsername: w.owner.username,
+          ownerEmail: w.ownerEmail,
+          toUsername: w.transfer!.acceptedBy?.username ?? null,
+        }));
+      return (send(res, 200, { transfers: list }), true);
+    }
+    const body = await readBody(req);
+    if (path === '/api/v1/admin/transfers') {
+      const w = workspaces.find((x) => x.id === body.workspaceId);
+      if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+      w.transfer = newTransfer(w, str(body.toEmail).trim().toLowerCase(), true);
+      return (send(res, 201, toTransfer(w, w.transfer)), true);
+    }
+    const id = path.split('/')[5];
+    const w = workspaces.find((x) => x.transfer?.id === id);
+    if (!w) return (fail(res, 409, 'ALREADY_DECIDED', 'This transfer is no longer open.'), true);
+    const t = w.transfer!;
+    const shown = toTransfer(w, t);
+    if (body.approve === true) {
+      if (!(t.ownerConfirmed || t.startedByAdmin) || !t.accepted || !t.acceptedBy)
+        return (fail(res, 403, 'NOT_ALLOWED', 'Still waiting for a step.'), true);
+      w.owner = t.acceptedBy;
+      w.ownerEmail = t.toEmail;
+    }
+    delete w.transfer;
+    return (send(res, 200, { ...shown, status: body.approve ? 'APPROVED' : 'REJECTED' }), true);
+  }
+  return false;
+}
+
 async function workspaceRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? '', 'http://fake');
+  if (/^\/api\/v1\/workspaces\/[^/]+\/transfer$/.test(url.pathname)) return false;
   const admin = url.pathname.startsWith('/api/v1/admin/workspaces');
   if (!url.pathname.startsWith('/api/v1/workspaces') && !admin) return false;
   const me = sessionUser(req);
@@ -1284,6 +1450,7 @@ async function mockRoute(req: IncomingMessage, res: ServerResponse): Promise<boo
 createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
+    if (await transferRoute(req, res)) return;
     if (await workspaceRoute(req, res)) return;
     if (await adminRoute(req, res)) return;
     if (await settingsRoute(req, res)) return;

@@ -2835,7 +2835,14 @@
             "format": "date-time"
           },
           "transfer": {
-            "$ref": "#/components/schemas/Transfer"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Transfer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2852,10 +2859,7 @@
         ]
       },
       "Transfer": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "properties": {
           "id": {
             "type": "string",
