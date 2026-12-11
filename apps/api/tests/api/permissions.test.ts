@@ -16,8 +16,9 @@ import { testOrigin, useTestApp } from '../support/test-app.js';
  * - user: any signed-in person; guests get 401
  * - reviewer: reviewers and admins; others 403
  * - admin: admins only; others 403
+ * - judge: judge workers with their token only; every browser caller gets 401
  */
-type Who = 'public' | 'user' | 'reviewer' | 'admin';
+type Who = 'public' | 'user' | 'reviewer' | 'admin' | 'judge';
 
 const table: Record<string, Who> = {
   'GET /healthz': 'public',
@@ -49,6 +50,16 @@ const table: Record<string, Who> = {
   'GET /api/v1/admin/users/:id': 'admin',
   'PATCH /api/v1/admin/users/:id': 'admin',
   'GET /api/v1/admin/audit-log': 'admin',
+
+  'POST /api/v1/submissions': 'user',
+  'GET /api/v1/submissions': 'user',
+  'GET /api/v1/submissions/:id': 'user',
+
+  'POST /api/v1/internal/judge/claim': 'judge',
+  'GET /api/v1/internal/judge/questions/:id/tests': 'judge',
+  'POST /api/v1/internal/judge/jobs/:submissionId/heartbeat': 'judge',
+  'POST /api/v1/internal/judge/jobs/:submissionId/release': 'judge',
+  'POST /api/v1/internal/judge/jobs/:submissionId/result': 'judge',
 };
 
 const roles = ['guest', 'USER', 'REVIEWER', 'ADMIN'] as const;
@@ -57,6 +68,7 @@ type Caller = (typeof roles)[number];
 /** The status family each caller must get. "ok" means anything but 401 or 403. */
 function expected(who: Who, caller: Caller): 401 | 403 | 'ok' {
   if (who === 'public') return 'ok';
+  if (who === 'judge') return 401;
   if (caller === 'guest') return 401;
   if (who === 'user') return 'ok';
   if (who === 'reviewer') return caller === 'USER' ? 403 : 'ok';
@@ -96,6 +108,7 @@ describe('permission table', () => {
     path
       .replace(':provider', 'google')
       .replace(':id', randomUUID())
+      .replace(':submissionId', randomUUID())
       .replace(':email', 'nobody%40example.com')
       .replace(':username', 'nobody');
 

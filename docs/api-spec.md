@@ -367,7 +367,13 @@ Reachable only from the judge's private network, with a token for each judge. Ca
 | `POST /internal/judge/jobs/:submissionId/release` | Gives the job back after a sandbox failure |
 | `POST /internal/judge/jobs/:submissionId/result` | Saves the result |
 
-The last three need the lease token. An old token gets 409.
+The last three need the lease token. An old token gets 409 `LEASE_LOST`.
+
+- Paths are under `/api/v1`, like every other endpoint, and send `Authorization: Bearer <judge token>`. They skip the browser session, the origin check and per-person limits.
+- Add a judge, or give it a new token, on the app server: `docker compose exec api node dist/scripts/add-judge.js <judge-id> [slots]`. The token is printed once; only its SHA-256 is stored.
+- A claim returns the full program (the person's code inside the harness wrapper), the source file name, a new random marker, the return type, the comparison, the limits, the question's test revision, and whether to use samples only (Run) and stop at the first failure (Submit).
+- Tests come with their arguments already written in the wrapper's input format, samples first. A revision that is no longer current gets 409, and the judge gives the job back.
+- A result lists each test that ran. Returned values, printed output and errors are kept for samples only; anything sent for a hidden test is dropped, and the database refuses it too.
 
 ## 15. Error codes
 

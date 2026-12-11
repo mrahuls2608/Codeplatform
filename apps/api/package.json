@@ -27,6 +27,7 @@
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
     "admin:set-role": "tsx --env-file=.env src/scripts/set-role.ts",
+    "judge:add": "tsx --env-file=.env src/scripts/add-judge.ts",
     "openapi": "tsx src/scripts/write-openapi.ts"
   },
   "dependencies": {

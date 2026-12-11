@@ -1,0 +1,121 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { users } from './users.js';
+
+export const questionTypes = ['CODING', 'MCQ'] as const;
+export const questionStatuses = [
+  'DRAFT',
+  'SUBMITTED',
+  'CHANGES_REQUESTED',
+  'REJECTED',
+  'PUBLISHED',
+  'ARCHIVED',
+  'PRIVATE',
+] as const;
+export const difficulties = ['EASY', 'MEDIUM', 'HARD'] as const;
+export const compareModes = ['EXACT', 'UNORDERED'] as const;
+
+/** A function signature (docs/data-model.md, section 3). The harness checks its shape. */
+export type StoredSignature = {
+  name: string;
+  params: { name: string; type: string }[];
+  returns: string;
+};
+
+/**
+ * Coding questions and MCQs (docs/data-model.md, section 3). `workspace_id` gets its
+ * foreign key when workspaces arrive in phase 5.
+ */
+export const questions = pgTable(
+  'questions',
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    workspaceId: uuid(),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    type: text({ enum: questionTypes }).notNull(),
+    status: text({ enum: questionStatuses }).notNull(),
+    slug: text().unique(),
+    title: text().notNull(),
+    statement: text().notNull().default(''),
+    difficulty: text({ enum: difficulties }),
+    topics: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    signature: jsonb().$type<StoredSignature>(),
+    compare: text({ enum: compareModes }).notNull().default('EXACT'),
+    timeLimitMs: integer().notNull().default(2000),
+    memoryLimitMb: integer().notNull().default(256),
+    hints: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    solution: text(),
+    source: text(),
+    revision: integer().notNull().default(1),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('questions_type_check', sql`${t.type} IN ('CODING','MCQ')`),
+    check(
+      'questions_status_check',
+      sql`${t.status} IN ('DRAFT','SUBMITTED','CHANGES_REQUESTED','REJECTED','PUBLISHED','ARCHIVED','PRIVATE')`,
+    ),
+    check('questions_difficulty_check', sql`${t.difficulty} IN ('EASY','MEDIUM','HARD')`),
+    check('questions_compare_check', sql`${t.compare} IN ('EXACT','UNORDERED')`),
+    check('questions_time_limit_check', sql`${t.timeLimitMs} BETWEEN 500 AND 10000`),
+    check('questions_memory_limit_check', sql`${t.memoryLimitMb} BETWEEN 64 AND 512`),
+    check(
+      'questions_workspace_private_check',
+      sql`${t.workspaceId} IS NULL OR ${t.status} = 'PRIVATE'`,
+    ),
+    check(
+      'questions_published_check',
+      sql`${t.status} <> 'PUBLISHED' OR (${t.slug} IS NOT NULL AND ${t.difficulty} IS NOT NULL)`,
+    ),
+    check(
+      'questions_coding_signature_check',
+      sql`${t.type} <> 'CODING' OR ${t.signature} IS NOT NULL`,
+    ),
+    index('questions_published_idx')
+      .on(t.type, t.difficulty)
+      .where(sql`${t.status} = 'PUBLISHED'`),
+    index('questions_topics_idx').using('gin', t.topics),
+  ],
+);
+
+/** A coding question's tests. Samples are shown to people; the rest stay hidden. */
+export const tests = pgTable(
+  'tests',
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    questionId: uuid()
+      .notNull()
+      .references(() => questions.id, { onDelete: 'cascade' }),
+    position: smallint().notNull(),
+    isSample: boolean().notNull(),
+    args: jsonb().$type<unknown[]>().notNull(),
+    expected: jsonb().$type<unknown>().notNull(),
+    explanation: text(),
+  },
+  // The migration makes this unique key DEFERRABLE, so tests can be reordered in one transaction.
+  (t) => [unique('tests_question_position_key').on(t.questionId, t.position)],
+);

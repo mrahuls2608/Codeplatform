@@ -43,6 +43,13 @@
       "when": 1797023049801,
       "tag": "0005_add_session_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797024258358,
+      "tag": "0006_create_questions_and_judging",
+      "breakpoints": true
     }
   ]
 }

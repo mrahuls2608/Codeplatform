@@ -7,6 +7,7 @@ import {
   deleteOldEmailTokens,
   deleteOldOAuthSignups,
 } from './modules/auth/index.js';
+import { failExhaustedJobs } from './modules/submissions/index.js';
 
 export type ScheduledTask = {
   /** Unique name; also picks the advisory lock, so two copies never overlap. */
@@ -17,6 +18,14 @@ export type ScheduledTask = {
 
 /** Modules add their scheduled work here (docs/architecture.md, section 10). */
 export const scheduledTasks: readonly ScheduledTask[] = [
+  {
+    name: 'fail-exhausted-judge-jobs',
+    everyMs: 10 * 1000,
+    run: async ({ db }, logger) => {
+      const failed = await failExhaustedJobs(db);
+      if (failed > 0) logger.warn({ failed }, 'Saved JUDGE_ERROR for jobs that failed three times');
+    },
+  },
   {
     name: 'delete-expired-rate-limits',
     everyMs: 60 * 60 * 1000,

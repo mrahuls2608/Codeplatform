@@ -31,6 +31,8 @@ describe('OpenAPI document', () => {
       '/api/v1/admin/users',
       '/api/v1/admin/users/{id}',
       '/api/v1/admin/audit-log',
+      '/api/v1/submissions',
+      '/api/v1/submissions/{id}',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

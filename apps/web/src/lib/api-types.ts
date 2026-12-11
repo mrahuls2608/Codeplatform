@@ -1432,6 +1432,204 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/submissions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Your own submissions, newest first */
+    get: {
+      parameters: {
+        query?: {
+          questionId?: string;
+          attemptId?: string;
+          mode?: 'RUN' | 'SUBMIT';
+          before?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description One page */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SubmissionList'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /**
+     * Run code against the samples, or Submit it against every test
+     * @description Practice only until attempts arrive. Same Idempotency-Key and body returns the first submission with 200.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header: {
+          'idempotency-key': string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateSubmission'];
+        };
+      };
+      responses: {
+        /** @description A repeat of an earlier request */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SubmissionSummary'];
+          };
+        };
+        /** @description Queued */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SubmissionSummary'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: a reference solution from someone who cannot edit the question */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND: no such published question */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description IDEMPOTENCY_CONFLICT: the key was used with a different body */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description TOO_MANY_REQUESTS: 20 runs or 6 submits a minute */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/submissions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One of your submissions with code and results; hidden tests show four fields */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description The submission */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Submission'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1643,6 +1841,116 @@ export interface components {
       } | null;
       /** Format: date-time */
       createdAt: string;
+    };
+    SubmissionSummary: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      questionId: string;
+      /** Format: uuid */
+      attemptId: string | null;
+      /** @enum {string} */
+      mode: 'RUN' | 'SUBMIT';
+      /** @enum {string} */
+      language: 'JAVASCRIPT' | 'TYPESCRIPT' | 'PYTHON' | 'JAVA' | 'C' | 'CPP';
+      /** @enum {string} */
+      status: 'QUEUED' | 'RUNNING' | 'DONE';
+      /** @enum {string|null} */
+      verdict:
+        | 'ACCEPTED'
+        | 'WRONG_ANSWER'
+        | 'TIME_LIMIT'
+        | 'MEMORY_LIMIT'
+        | 'OUTPUT_LIMIT'
+        | 'RUNTIME_ERROR'
+        | 'COMPILE_ERROR'
+        | 'JUDGE_ERROR'
+        | null;
+      testsPassed: number;
+      testsTotal: number;
+      timeMs: number | null;
+      memoryKb: number | null;
+      /** Format: date-time */
+      receivedAt: string;
+      /** Format: date-time */
+      judgedAt: string | null;
+    };
+    CreateSubmission: {
+      /** Format: uuid */
+      questionId: string;
+      /**
+       * Format: uuid
+       * @default null
+       */
+      attemptId: string | null;
+      /** @default false */
+      reference: boolean;
+      /** @enum {string} */
+      mode: 'RUN' | 'SUBMIT';
+      /** @enum {string} */
+      language: 'JAVASCRIPT' | 'TYPESCRIPT' | 'PYTHON' | 'JAVA' | 'C' | 'CPP';
+      code: string;
+    };
+    SubmissionList: {
+      submissions: components['schemas']['SubmissionSummary'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
+    Submission: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      questionId: string;
+      /** Format: uuid */
+      attemptId: string | null;
+      /** @enum {string} */
+      mode: 'RUN' | 'SUBMIT';
+      /** @enum {string} */
+      language: 'JAVASCRIPT' | 'TYPESCRIPT' | 'PYTHON' | 'JAVA' | 'C' | 'CPP';
+      /** @enum {string} */
+      status: 'QUEUED' | 'RUNNING' | 'DONE';
+      /** @enum {string|null} */
+      verdict:
+        | 'ACCEPTED'
+        | 'WRONG_ANSWER'
+        | 'TIME_LIMIT'
+        | 'MEMORY_LIMIT'
+        | 'OUTPUT_LIMIT'
+        | 'RUNTIME_ERROR'
+        | 'COMPILE_ERROR'
+        | 'JUDGE_ERROR'
+        | null;
+      testsPassed: number;
+      testsTotal: number;
+      timeMs: number | null;
+      memoryKb: number | null;
+      /** Format: date-time */
+      receivedAt: string;
+      /** Format: date-time */
+      judgedAt: string | null;
+      code: string;
+      compileOutput: string | null;
+      tests: components['schemas']['SubmissionTest'][];
+    };
+    SubmissionTest: {
+      position: number;
+      isSample: boolean;
+      /** @enum {string} */
+      verdict:
+        | 'ACCEPTED'
+        | 'WRONG_ANSWER'
+        | 'TIME_LIMIT'
+        | 'MEMORY_LIMIT'
+        | 'OUTPUT_LIMIT'
+        | 'RUNTIME_ERROR'
+        | 'COMPILE_ERROR'
+        | 'JUDGE_ERROR';
+      timeMs: number | null;
+      args?: unknown[];
+      expected?: unknown;
+      returned?: unknown;
+      printed?: string | null;
+      errorText?: string | null;
     };
   };
   responses: never;

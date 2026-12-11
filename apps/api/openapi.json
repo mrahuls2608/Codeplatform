@@ -710,6 +710,363 @@
           "details",
           "createdAt"
         ]
+      },
+      "SubmissionSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RUN",
+              "SUBMIT"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "JAVASCRIPT",
+              "TYPESCRIPT",
+              "PYTHON",
+              "JAVA",
+              "C",
+              "CPP"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE"
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ACCEPTED",
+              "WRONG_ANSWER",
+              "TIME_LIMIT",
+              "MEMORY_LIMIT",
+              "OUTPUT_LIMIT",
+              "RUNTIME_ERROR",
+              "COMPILE_ERROR",
+              "JUDGE_ERROR",
+              null
+            ]
+          },
+          "testsPassed": {
+            "type": "integer"
+          },
+          "testsTotal": {
+            "type": "integer"
+          },
+          "timeMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "memoryKb": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "judgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "questionId",
+          "attemptId",
+          "mode",
+          "language",
+          "status",
+          "verdict",
+          "testsPassed",
+          "testsTotal",
+          "timeMs",
+          "memoryKb",
+          "receivedAt",
+          "judgedAt"
+        ]
+      },
+      "CreateSubmission": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "default": null
+          },
+          "reference": {
+            "type": "boolean",
+            "default": false
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RUN",
+              "SUBMIT"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "JAVASCRIPT",
+              "TYPESCRIPT",
+              "PYTHON",
+              "JAVA",
+              "C",
+              "CPP"
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "questionId",
+          "mode",
+          "language",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "SubmissionList": {
+        "type": "object",
+        "properties": {
+          "submissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "submissions",
+          "nextCursor"
+        ]
+      },
+      "Submission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RUN",
+              "SUBMIT"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "JAVASCRIPT",
+              "TYPESCRIPT",
+              "PYTHON",
+              "JAVA",
+              "C",
+              "CPP"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE"
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ACCEPTED",
+              "WRONG_ANSWER",
+              "TIME_LIMIT",
+              "MEMORY_LIMIT",
+              "OUTPUT_LIMIT",
+              "RUNTIME_ERROR",
+              "COMPILE_ERROR",
+              "JUDGE_ERROR",
+              null
+            ]
+          },
+          "testsPassed": {
+            "type": "integer"
+          },
+          "testsTotal": {
+            "type": "integer"
+          },
+          "timeMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "memoryKb": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "judgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "code": {
+            "type": "string"
+          },
+          "compileOutput": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionTest"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "questionId",
+          "attemptId",
+          "mode",
+          "language",
+          "status",
+          "verdict",
+          "testsPassed",
+          "testsTotal",
+          "timeMs",
+          "memoryKb",
+          "receivedAt",
+          "judgedAt",
+          "code",
+          "compileOutput",
+          "tests"
+        ]
+      },
+      "SubmissionTest": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer"
+          },
+          "isSample": {
+            "type": "boolean"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "WRONG_ANSWER",
+              "TIME_LIMIT",
+              "MEMORY_LIMIT",
+              "OUTPUT_LIMIT",
+              "RUNTIME_ERROR",
+              "COMPILE_ERROR",
+              "JUDGE_ERROR"
+            ]
+          },
+          "timeMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "args": {
+            "type": "array",
+            "items": {}
+          },
+          "expected": {},
+          "returned": {},
+          "printed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "isSample",
+          "verdict",
+          "timeMs"
+        ]
       }
     },
     "securitySchemes": {
@@ -2039,6 +2396,252 @@
           },
           "403": {
             "description": "NOT_ALLOWED: not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions": {
+      "post": {
+        "tags": [
+          "Submissions"
+        ],
+        "summary": "Run code against the samples, or Submit it against every test",
+        "description": "Practice only until attempts arrive. Same Idempotency-Key and body returns the first submission with 200.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSubmission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A repeat of an earlier request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionSummary"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: a reference solution from someone who cannot edit the question",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: no such published question",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_CONFLICT: the key was used with a different body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "TOO_MANY_REQUESTS: 20 runs or 6 submits a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Submissions"
+        ],
+        "summary": "Your own submissions, newest first",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "questionId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "attemptId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RUN",
+                "SUBMIT"
+              ]
+            },
+            "required": false,
+            "name": "mode",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{id}": {
+      "get": {
+        "tags": [
+          "Submissions"
+        ],
+        "summary": "One of your submissions with code and results; hidden tests show four fields",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The submission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Submission"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
             "content": {
               "application/json": {
                 "schema": {

@@ -63,7 +63,13 @@ describe('HTTP conventions', () => {
     });
 
     test('server-to-server paths are exempt; they bring their own credentials', async () => {
-      await request(app).post('/api/v1/internal/judge/anything').send({}).expect(404);
+      // A foreign Origin doesn't matter here: the judge token is what's checked.
+      const res = await request(app)
+        .post('/api/v1/internal/judge/claim')
+        .set('Origin', 'https://elsewhere.example')
+        .send({})
+        .expect(401);
+      expect(errorCode(res)).toBe('NOT_SIGNED_IN');
     });
   });
 

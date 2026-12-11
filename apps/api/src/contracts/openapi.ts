@@ -31,6 +31,14 @@ import {
 } from './admin.js';
 import { errorBodySchema } from './errors.js';
 import { healthSchema, readinessSchema } from './health.js';
+import {
+  createSubmissionBodySchema,
+  submissionIdParamsSchema,
+  submissionListSchema,
+  submissionQuerySchema,
+  submissionSchema,
+  submissionSummarySchema,
+} from './submissions.js';
 
 /**
  * Every endpoint is registered here with its Zod schemas. `pnpm openapi`
@@ -412,6 +420,60 @@ export function buildOpenApiDocument() {
       200: { description: 'A page of entries', content: json(auditLogSchema) },
       400: error('VALIDATION_FAILED'),
       ...adminErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/submissions',
+    tags: ['Submissions'],
+    summary: 'Run code against the samples, or Submit it against every test',
+    description:
+      'Practice only until attempts arrive. Same Idempotency-Key and body returns the first submission with 200.',
+    security: [{ [session.name]: [] }],
+    request: {
+      headers: z.object({ 'idempotency-key': z.uuid() }),
+      body: { content: json(createSubmissionBodySchema) },
+    },
+    responses: {
+      201: { description: 'Queued', content: json(submissionSummarySchema) },
+      200: {
+        description: 'A repeat of an earlier request',
+        content: json(submissionSummarySchema),
+      },
+      400: error('VALIDATION_FAILED'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: a reference solution from someone who cannot edit the question'),
+      404: error('NOT_FOUND: no such published question'),
+      409: error('IDEMPOTENCY_CONFLICT: the key was used with a different body'),
+      429: error('TOO_MANY_REQUESTS: 20 runs or 6 submits a minute'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/submissions',
+    tags: ['Submissions'],
+    summary: 'Your own submissions, newest first',
+    security: [{ [session.name]: [] }],
+    request: { query: submissionQuerySchema },
+    responses: {
+      200: { description: 'One page', content: json(submissionListSchema) },
+      401: error('NOT_SIGNED_IN'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/submissions/{id}',
+    tags: ['Submissions'],
+    summary: 'One of your submissions with code and results; hidden tests show four fields',
+    security: [{ [session.name]: [] }],
+    request: { params: submissionIdParamsSchema },
+    responses: {
+      200: { description: 'The submission', content: json(submissionSchema) },
+      401: error('NOT_SIGNED_IN'),
+      404: error('NOT_FOUND'),
     },
   });
 
