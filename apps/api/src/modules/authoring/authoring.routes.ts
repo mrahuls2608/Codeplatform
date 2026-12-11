@@ -52,7 +52,7 @@ export function authoringRoutes({ db }: { db: Database }): Router {
 
   router.get('/authoring/questions', async (req, res) => {
     const { query } = validate(req, { query: authoringQuerySchema });
-    res.json(await listAuthored(db, currentUser(req), query.status));
+    res.json(await listAuthored(db, currentUser(req), query.status, query.workspaceId));
   });
 
   router.post('/authoring/questions', verified, async (req, res) => {

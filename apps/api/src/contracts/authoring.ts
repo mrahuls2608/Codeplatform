@@ -26,7 +26,12 @@ const topic = z
   .max(40);
 
 export const createQuestionBodySchema = z
-  .strictObject({ type: questionTypeSchema, title })
+  .strictObject({
+    type: questionTypeSchema,
+    title,
+    /** A contest or company account's own question, private to it. */
+    workspaceId: z.uuid().optional(),
+  })
   .meta({ id: 'CreateQuestion' });
 
 export const updateQuestionBodySchema = z
@@ -131,6 +136,8 @@ export const authoredQuestionSchema = authoredSummarySchema
     /** A reference solution was accepted on the current revision. */
     referenceAccepted: z.boolean(),
     canEdit: z.boolean(),
+    /** Set for a contest or company account's own question. */
+    workspaceId: z.uuid().nullable(),
     /** What still stops it from being proposed or published; empty when ready. */
     missing: z.array(z.string()),
   })
@@ -140,7 +147,10 @@ export const authoredListSchema = z
   .object({ questions: z.array(authoredSummarySchema) })
   .meta({ id: 'AuthoredQuestionList' });
 
-export const authoringQuerySchema = z.strictObject({ status: questionStatusSchema.optional() });
+export const authoringQuerySchema = z.strictObject({
+  status: questionStatusSchema.optional(),
+  workspaceId: z.uuid().optional(),
+});
 export const questionIdParamsSchema = z.object({ id: z.uuid() });
 export const testIdParamsSchema = questionIdParamsSchema.extend({ testId: z.uuid() });
 

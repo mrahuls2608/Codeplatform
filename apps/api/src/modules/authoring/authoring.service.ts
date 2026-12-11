@@ -13,6 +13,8 @@ import type {
 } from '../../contracts/authoring.js';
 import type { Database, Transaction } from '../../db/client.js';
 import {
+  eventQuestions,
+  events,
   mcqOptions,
   questionReviews,
   questions,
@@ -24,6 +26,7 @@ import { argsProblem, signatureSchema, valueProblem, type Signature } from '../.
 import { AppError } from '../../http/errors.js';
 import { recordAudit } from '../admin/index.js';
 import type { SessionUser } from '../auth/index.js';
+import { roleIn } from '../workspaces/workspaces.service.js';
 
 type Question = typeof questions.$inferSelect;
 type Db = Database | Transaction;
@@ -34,18 +37,52 @@ const notFound = () => new AppError('NOT_FOUND', "This question doesn't exist.")
 /** Authors edit their own drafts and questions sent back for changes; admins edit any platform question. */
 const AUTHOR_EDITABLE = new Set<Question['status']>(['DRAFT', 'CHANGES_REQUESTED']);
 
-export function canEdit(user: SessionUser, q: Question): boolean {
+/** A person's role in the account that owns a workspace question; null for platform questions. */
+type WorkspaceRole = 'OWNER' | 'RECRUITER' | 'VIEWER' | null;
+
+async function workspaceRole(db: Db, user: SessionUser, q: Question): Promise<WorkspaceRole> {
+  if (!q.workspaceId) return null;
+  return (await roleIn(db, user.id, q.workspaceId))?.role ?? null;
+}
+
+/**
+ * Authors edit their own drafts and questions sent back for changes; admins edit any
+ * platform question. A contest or company question belongs to its account: owners and
+ * recruiters edit it until an event using it starts (CON-5).
+ */
+export function canEdit(
+  user: SessionUser,
+  q: Question,
+  role: WorkspaceRole = null,
+  locked = false,
+): boolean {
   if (q.status === 'ARCHIVED') return false;
-  if (user.role === 'ADMIN') return q.workspaceId === null;
+  if (q.workspaceId) return (role === 'OWNER' || role === 'RECRUITER') && !locked;
+  if (user.role === 'ADMIN') return true;
   return q.authorId === user.id && AUTHOR_EDITABLE.has(q.status);
 }
 
-function canView(user: SessionUser, q: Question): boolean {
+/** Another organization's question is a 404 (AC-CON-2.1); reviewers and admins don't see them. */
+function canView(user: SessionUser, q: Question, role: WorkspaceRole = null): boolean {
+  if (q.workspaceId) return role !== null;
   return (
     q.authorId === user.id ||
     user.role === 'ADMIN' ||
     (user.role === 'REVIEWER' && q.status !== 'DRAFT')
   );
+}
+
+/** A question in a published event that has started is locked (CON-5). */
+async function lockedByEvent(db: Db, questionId: string): Promise<boolean> {
+  const n = await db.$count(
+    eventQuestions,
+    and(
+      eq(eventQuestions.questionId, questionId),
+      sql`EXISTS (SELECT 1 FROM ${events} WHERE ${events.id} = ${eventQuestions.eventId}
+        AND ${events.status} = 'PUBLISHED' AND ${events.startsAt} <= now())`,
+    ),
+  );
+  return n > 0;
 }
 
 async function load(db: Db, id: string, lock = false) {
@@ -56,19 +93,23 @@ async function load(db: Db, id: string, lock = false) {
 
 async function viewable(db: Db, user: SessionUser, id: string) {
   const q = await load(db, id);
-  if (!q || !canView(user, q)) throw notFound();
+  if (!q || !canView(user, q, await workspaceRole(db, user, q))) throw notFound();
   return q;
 }
 
 async function editable(db: Db, user: SessionUser, id: string) {
   const q = await load(db, id, true);
-  if (!q || !canView(user, q)) throw notFound();
-  if (!canEdit(user, q))
+  const role = q ? await workspaceRole(db, user, q) : null;
+  if (!q || !canView(user, q, role)) throw notFound();
+  const locked = q.workspaceId !== null && (await lockedByEvent(db, q.id));
+  if (!canEdit(user, q, role, locked))
     throw new AppError(
       'NOT_ALLOWED',
-      q.status === 'SUBMITTED'
-        ? 'This question is waiting for review, so it can’t be changed now.'
-        : 'You can’t change this question.',
+      locked
+        ? 'This question is in an event that has started, so it is locked.'
+        : q.status === 'SUBMITTED'
+          ? 'This question is waiting for review, so it can’t be changed now.'
+          : 'You can’t change this question.',
     );
   return q;
 }
@@ -112,11 +153,17 @@ async function referenceAccepted(db: Db, q: Question) {
 }
 
 /** What still stops a question from being proposed or published. */
-async function missingParts(db: Db, q: Question): Promise<string[]> {
+/**
+ * What still stops a question from being proposed, published or used in an event. A
+ * contest or company question follows the event checks in docs/prd.md, section 6.5.
+ */
+export async function missingParts(db: Db, q: Question): Promise<string[]> {
   const missing: string[] = [];
-  if (q.statement.trim().length < 20) missing.push('A statement of at least 20 characters');
-  if (!q.difficulty) missing.push('A difficulty');
-  if (q.topics.length === 0) missing.push('At least one topic');
+  const own = q.workspaceId !== null;
+  if (own ? q.statement.trim().length === 0 : q.statement.trim().length < 20)
+    missing.push(own ? 'A statement' : 'A statement of at least 20 characters');
+  if (!own && !q.difficulty) missing.push('A difficulty');
+  if (!own && q.topics.length === 0) missing.push('At least one topic');
   if (q.type === 'CODING') {
     if (!q.signature) missing.push('The function');
     const rows = await db
@@ -124,14 +171,17 @@ async function missingParts(db: Db, q: Question): Promise<string[]> {
       .from(tests)
       .where(eq(tests.questionId, q.id));
     if (!rows.some((t) => t.isSample)) missing.push('At least one example');
-    if (rows.filter((t) => !t.isSample).length < 2) missing.push('At least two hidden tests');
+    const hidden = own ? 1 : 2;
+    if (rows.filter((t) => !t.isSample).length < hidden)
+      missing.push(own ? 'At least one hidden test' : 'At least two hidden tests');
     if (!(await referenceAccepted(db, q)))
       missing.push('A reference solution accepted on the current tests');
   } else {
     const options = await db.select().from(mcqOptions).where(eq(mcqOptions.questionId, q.id));
     if (options.length < 2) missing.push('At least two options');
+    if (options.length > 6) missing.push('At most six options');
     if (!options.some((o) => o.isCorrect)) missing.push('A correct option');
-    if (!q.solution?.trim()) missing.push('An explanation');
+    if (!own && !q.solution?.trim()) missing.push('An explanation');
   }
   return missing;
 }
@@ -159,6 +209,8 @@ export async function authoredQuestion(
   user: SessionUser,
   q: Question,
 ): Promise<z.infer<typeof authoredQuestionSchema>> {
+  const role = await workspaceRole(db, user, q);
+  const locked = q.workspaceId !== null && (await lockedByEvent(db, q.id));
   const [testRows, options, reviews, author, reference, missing] = await Promise.all([
     db.select().from(tests).where(eq(tests.questionId, q.id)).orderBy(asc(tests.position)),
     db
@@ -204,22 +256,33 @@ export async function authoredQuestion(
     options: options.map((o) => ({ position: o.position, body: o.body, isCorrect: o.isCorrect })),
     reviews: reviews.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
     referenceAccepted: reference,
-    canEdit: canEdit(user, q),
+    canEdit: canEdit(user, q, role, locked),
+    workspaceId: q.workspaceId,
     missing,
   };
 }
 
-/** Your questions; admins see every platform question. */
-export async function listAuthored(db: Database, user: SessionUser, status?: Question['status']) {
+/** Your questions; admins see every platform question; members see their account's. */
+export async function listAuthored(
+  db: Database,
+  user: SessionUser,
+  status?: Question['status'],
+  workspaceId?: string,
+) {
+  if (workspaceId && !(await roleIn(db, user.id, workspaceId))) {
+    throw new AppError('NOT_FOUND', 'No such account.');
+  }
   const rows = await db
     .select({ q: questions, author: users.username })
     .from(questions)
     .leftJoin(users, eq(users.id, questions.authorId))
     .where(
       and(
-        user.role === 'ADMIN'
-          ? sql`${questions.workspaceId} IS NULL`
-          : eq(questions.authorId, user.id),
+        workspaceId
+          ? eq(questions.workspaceId, workspaceId)
+          : user.role === 'ADMIN'
+            ? sql`${questions.workspaceId} IS NULL`
+            : and(eq(questions.authorId, user.id), sql`${questions.workspaceId} IS NULL`),
         status ? eq(questions.status, status) : undefined,
       ),
     )
@@ -233,12 +296,20 @@ export async function createQuestion(
   user: SessionUser,
   body: z.infer<typeof createQuestionBodySchema>,
 ) {
+  if (body.workspaceId) {
+    const found = await roleIn(db, user.id, body.workspaceId);
+    if (!found) throw new AppError('NOT_FOUND', 'No such account.');
+    if (found.role === 'VIEWER') throw new AppError('NOT_ALLOWED', 'Viewers can’t add questions.');
+    if (found.row.type === 'CONTEST' && body.type !== 'CODING')
+      throw invalid({ type: 'Contests use coding questions only.' });
+  }
   const [q] = await db
     .insert(questions)
     .values({
       authorId: user.id,
+      workspaceId: body.workspaceId ?? null,
       type: body.type,
-      status: 'DRAFT',
+      status: body.workspaceId ? 'PRIVATE' : 'DRAFT',
       title: body.title,
       ...(body.type === 'CODING' && {
         signature: { name: 'solve', params: [{ name: 'nums', type: 'int[]' }], returns: 'int' },
@@ -293,12 +364,16 @@ export async function updateQuestion(
 export async function deleteQuestion(db: Database, user: SessionUser, id: string) {
   await db.transaction(async (tx) => {
     const q = await load(tx, id, true);
-    if (!q || !canView(user, q)) throw notFound();
-    const deletable =
-      q.authorId === user.id || user.role === 'ADMIN'
+    const role = q ? await workspaceRole(tx, user, q) : null;
+    if (!q || !canView(user, q, role)) throw notFound();
+    const deletable = q.workspaceId
+      ? canEdit(user, q, role)
+      : q.authorId === user.id || user.role === 'ADMIN'
         ? ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'].includes(q.status)
         : false;
     if (!deletable) throw new AppError('NOT_ALLOWED', 'Only unpublished questions can be deleted.');
+    if (q.workspaceId && (await tx.$count(eventQuestions, eq(eventQuestions.questionId, id))) > 0)
+      throw new AppError('NOT_ALLOWED', 'Remove it from your events first.');
     const used = await tx.$count(
       submissions,
       and(eq(submissions.questionId, id), ne(submissions.purpose, 'REFERENCE')),
@@ -475,7 +550,7 @@ export async function importTests(
 export async function propose(db: Database, user: SessionUser, id: string) {
   return db.transaction(async (tx) => {
     const q = await load(tx, id, true);
-    if (q?.authorId !== user.id) throw notFound();
+    if (q?.authorId !== user.id || q.workspaceId) throw notFound();
     if (!AUTHOR_EDITABLE.has(q.status))
       throw new AppError(
         'NOT_ALLOWED',

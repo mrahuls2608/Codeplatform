@@ -71,6 +71,14 @@ import {
   updateWorkspaceBodySchema,
   workspaceSchema,
 } from './workspaces.js';
+import {
+  createEventBodySchema,
+  eventQuestionsBodySchema,
+  managedEventListSchema,
+  managedEventSchema,
+  quoteSchema,
+  updateEventBodySchema,
+} from './events.js';
 import { errorBodySchema } from './errors.js';
 import {
   rejudgeResultSchema,
@@ -1107,6 +1115,123 @@ export function buildOpenApiDocument() {
       403: error('NOT_ALLOWED: not an admin, or a step is still missing'),
       404: error('NOT_FOUND'),
       409: error('ALREADY_DECIDED, also when it expired or the owner objected'),
+    },
+  });
+
+  const eventParams = z.object({ wid: z.uuid(), id: z.uuid() });
+  const eventErrors = {
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_ALLOWED: viewers cannot change anything'),
+    404: error("NOT_FOUND, also for another account's event (AC-CON-1.1)"),
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events',
+    tags: ['Events'],
+    summary: "The account's contests or hiring tests, newest first",
+    security: signedIn,
+    request: { params: z.object({ wid: z.uuid() }) },
+    responses: {
+      200: { description: 'Events', content: json(managedEventListSchema) },
+      401: error('NOT_SIGNED_IN'),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events',
+    tags: ['Events'],
+    summary: 'Create a draft. A contest account makes contests; a company account, hiring tests.',
+    security: signedIn,
+    request: {
+      params: z.object({ wid: z.uuid() }),
+      body: { content: json(createEventBodySchema) },
+    },
+    responses: {
+      201: { description: 'The draft', content: json(managedEventSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...eventErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}',
+    tags: ['Events'],
+    summary: 'The event with its questions and publishing checks',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: { description: 'The event', content: json(managedEventSchema) },
+      ...eventErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/workspaces/{wid}/events/{id}',
+    tags: ['Events'],
+    summary: 'Edit a draft',
+    security: signedIn,
+    request: { params: eventParams, body: { content: json(updateEventBodySchema) } },
+    responses: {
+      200: { description: 'The event', content: json(managedEventSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...eventErrors,
+      409: error('EVENT_LOCKED'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{wid}/events/{id}',
+    tags: ['Events'],
+    summary: 'Delete a draft',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: { 204: { description: 'Deleted' }, ...eventErrors, 409: error('EVENT_LOCKED') },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/api/v1/workspaces/{wid}/events/{id}/questions',
+    tags: ['Events'],
+    summary:
+      "Set the questions in order with their points. Only the account's own questions; with solved and penalty each is worth 1.",
+    security: signedIn,
+    request: { params: eventParams, body: { content: json(eventQuestionsBodySchema) } },
+    responses: {
+      200: { description: 'The event', content: json(managedEventSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...eventErrors,
+      409: error('EVENT_LOCKED'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/quote',
+    tags: ['Events'],
+    summary: 'What publishing costs, line by line (docs/prd.md, section 6.6)',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: { 200: { description: 'The quote', content: json(quoteSchema) }, ...eventErrors },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events/{id}/publish',
+    tags: ['Events'],
+    summary: 'Publish when every check passes, using a free event if one is left',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: { description: 'Published', content: json(managedEventSchema) },
+      402: error('PAYMENT_REQUIRED: get the quote and pay'),
+      ...eventErrors,
+      409: error('NOT_READY_TO_PUBLISH (lists every failed check); EVENT_LOCKED; PAID_EVENTS_OFF'),
     },
   });
 

@@ -12,7 +12,9 @@ import {
   timestamp,
   unique,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { workspaces } from './workspaces.js';
 import { jsonValue } from './json-value.js';
 import { users } from './users.js';
 
@@ -36,17 +38,14 @@ export type StoredSignature = {
   returns: string;
 };
 
-/**
- * Coding questions and MCQs (docs/data-model.md, section 3). `workspace_id` gets its
- * foreign key when workspaces arrive in phase 5.
- */
+/** Coding questions and MCQs (docs/data-model.md, section 3). */
 export const questions = pgTable(
   'questions',
   {
     id: uuid()
       .primaryKey()
       .default(sql`uuidv7()`),
-    workspaceId: uuid(),
+    workspaceId: uuid().references((): AnyPgColumn => workspaces.id),
     authorId: uuid()
       .notNull()
       .references(() => users.id),

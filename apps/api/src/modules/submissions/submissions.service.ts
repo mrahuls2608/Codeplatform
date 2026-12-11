@@ -18,6 +18,7 @@ import {
 } from '../../db/schema/index.js';
 import { AppError } from '../../http/errors.js';
 import { databaseError, type SessionUser } from '../auth/index.js';
+import { roleIn } from '../workspaces/workspaces.service.js';
 import { beingTested, openAttempt } from '../mock/mock.service.js';
 
 type CreateBody = z.output<typeof createSubmissionBodySchema>;
@@ -50,8 +51,16 @@ export function toSummary(row: Row): Summary {
 
 const notFound = () => new AppError('NOT_FOUND', "This submission doesn't exist.");
 
-/** Can this person send reference solutions for the question? Phase 3 adds workspace editors. */
-function canEdit(user: SessionUser, question: { authorId: string }): boolean {
+/** Can this person send reference solutions? Workspace questions: their owner and recruiters. */
+async function canEdit(
+  db: Database,
+  user: SessionUser,
+  question: { authorId: string; workspaceId: string | null },
+): Promise<boolean> {
+  if (question.workspaceId) {
+    const role = (await roleIn(db, user.id, question.workspaceId))?.role;
+    return role === 'OWNER' || role === 'RECRUITER';
+  }
   return user.role === 'ADMIN' || question.authorId === user.id;
 }
 
@@ -112,7 +121,7 @@ export async function createSubmission(
     if (inTest === 0) throw new AppError('NOT_FOUND', 'This question is not in the test.');
     purpose = 'MOCK';
   } else if (body.reference) {
-    if (!canEdit(user, question))
+    if (!(await canEdit(db, user, question)))
       throw new AppError(
         'NOT_ALLOWED',
         'Only editors of this question can send a reference solution.',

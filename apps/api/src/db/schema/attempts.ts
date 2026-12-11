@@ -12,7 +12,9 @@ import {
   unique,
   uuid,
   uniqueIndex,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { events } from './events.js';
 import { questions } from './questions.js';
 import { users } from './users.js';
 
@@ -31,7 +33,6 @@ const time = () => timestamp({ withTimezone: true });
 
 /**
  * One person's mock test, contest entry or hiring test (docs/data-model.md, section 4).
- * `event_id` gets its foreign key when events arrive in phase 5.
  */
 export const attempts = pgTable(
   'attempts',
@@ -43,7 +44,7 @@ export const attempts = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    eventId: uuid(),
+    eventId: uuid().references((): AnyPgColumn => events.id),
     settings: jsonb().$type<MockSettings>(),
     consentAt: time(),
     startedAt: time(),

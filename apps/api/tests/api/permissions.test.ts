@@ -57,6 +57,14 @@ const table: Record<string, Who> = {
   'GET /api/v1/workspaces/:id': 'user',
   'PATCH /api/v1/workspaces/:id': 'user',
   'POST /api/v1/workspaces/:id/close': 'user',
+  'GET /api/v1/workspaces/:wid/events': 'user',
+  'POST /api/v1/workspaces/:wid/events': 'user',
+  'GET /api/v1/workspaces/:wid/events/:id': 'user',
+  'PATCH /api/v1/workspaces/:wid/events/:id': 'user',
+  'DELETE /api/v1/workspaces/:wid/events/:id': 'user',
+  'PUT /api/v1/workspaces/:wid/events/:id/questions': 'user',
+  'GET /api/v1/workspaces/:wid/events/:id/quote': 'user',
+  'POST /api/v1/workspaces/:wid/events/:id/publish': 'user',
   'POST /api/v1/workspaces/:id/transfer': 'user',
   'DELETE /api/v1/workspaces/:id/transfer': 'user',
   'POST /api/v1/transfers/confirm': 'public',
@@ -164,6 +172,7 @@ describe('permission table', () => {
   const filled = (path: string) =>
     path
       .replace(':provider', 'google')
+      .replace(':wid', randomUUID())
       .replace(':testId', randomUUID())
       .replace(':id', randomUUID())
       .replace(':submissionId', randomUUID())
@@ -178,7 +187,9 @@ describe('permission table', () => {
     for (const caller of roles) {
       const cookie = caller === 'guest' ? undefined : await signedIn(caller);
       const agent = request(app);
-      const req = agent[method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'](filled(path))
+      const req = agent[method.toLowerCase() as 'get' | 'post' | 'patch' | 'put' | 'delete'](
+        filled(path),
+      )
         .set('Origin', testOrigin)
         .set('X-Forwarded-For', nextIp());
       if (cookie) req.set('Cookie', cookie);

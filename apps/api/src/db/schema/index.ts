@@ -7,3 +7,4 @@ export * from './questions.js';
 export * from './attempts.js';
 export * from './ops.js';
 export * from './workspaces.js';
+export * from './events.js';
