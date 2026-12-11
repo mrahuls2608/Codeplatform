@@ -2,6 +2,12 @@
 # deploy.sh runs it from /srv/codeplatform/api with the settings in .env there.
 name: codeplatform-server-api
 
+x-postgres-env: &postgres-env
+  PGHOST: postgres
+  PGUSER: codeplatform
+  PGDATABASE: codeplatform
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
 x-api: &api
   image: ${API_IMAGE:-ghcr.io/mrahuls2608/codeplatform-api:main}
   env_file: .env
@@ -17,8 +23,29 @@ services:
       POSTGRES_USER: codeplatform
       POSTGRES_DB: codeplatform
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    # Each finished log file is copied to /wal, at least every 15 minutes, for
+    # the backup containers below (deploy/backup/README.md).
+    entrypoint:
+      - sh
+      - -c
+      - mkdir -p /wal && chown postgres:postgres /wal && exec docker-entrypoint.sh "$$@"
+      - postgres
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=900
+      - -c
+      - archive_command=test ! -f /wal/%f && cp %p /wal/%f
+      - -c
+      - hba_file=/etc/codeplatform/pg_hba.conf
     volumes:
       - postgres-data:/var/lib/postgresql
+      - wal-archive:/wal
+      - ./backup/pg_hba.conf:/etc/codeplatform/pg_hba.conf:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U codeplatform -d codeplatform']
       interval: 5s
@@ -52,8 +79,41 @@ services:
       disable: true
     networks: [internal]
 
+  # Backups: on when .env has COMPOSE_PROFILES=backups (deploy/backup/README.md).
+  backup:
+    image: postgres:18.7-alpine
+    profiles: [backups]
+    restart: unless-stopped
+    entrypoint: ['sh', '/scripts/backup.sh']
+    environment:
+      <<: *postgres-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backup:/scripts:ro
+      - wal-archive:/wal
+      - backups:/backups
+      # Read-only, only to measure how full the disk is.
+      - postgres-data:/var/lib/postgresql:ro
+    networks: [internal]
+
+  offsite:
+    image: rclone/rclone:1.75.2
+    profiles: [backups]
+    restart: unless-stopped
+    entrypoint: ['sh', '/scripts/offsite.sh']
+    env_file: .env
+    volumes:
+      - ./backup:/scripts:ro
+      - wal-archive:/wal:ro
+      - backups:/backups
+    # Needs the internet to reach backup storage, never the database.
+    networks: [outbound]
+
 networks:
   internal: {}
+  outbound: {}
   # Shared with Caddy. Created by deploy.sh with a fixed range, so the API
   # can trust X-Forwarded-For from that range only (TRUST_PROXY).
   edge:
@@ -62,3 +122,5 @@ networks:
 
 volumes:
   postgres-data:
+  wal-archive:
+  backups:

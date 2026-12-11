@@ -1750,6 +1750,63 @@
               "judgeErrors"
             ]
           },
+          "backups": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "fullCopyAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "logSentAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "diskPercent": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "fullCopyAt",
+              "logSentAt",
+              "diskPercent"
+            ]
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "openedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "kind",
+                "message",
+                "openedAt"
+              ]
+            }
+          },
           "recentErrors": {
             "type": "array",
             "items": {
@@ -1789,6 +1846,8 @@
           "judges",
           "queue",
           "lastHour",
+          "backups",
+          "alerts",
           "recentErrors"
         ]
       },

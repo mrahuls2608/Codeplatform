@@ -28,6 +28,12 @@ docker compose run --rm -T migrate </dev/null
 
 echo "▸ Starting the API and scheduled tasks"
 docker compose up -d --wait --remove-orphans postgres api tasks
+# Backups run only when .env turns them on (backup/README.md).
+if grep -Eq '^COMPOSE_PROFILES=.*backups' .env; then
+  echo "▸ Starting backups"
+  docker compose pull --quiet backup offsite
+  docker compose up -d backup offsite
+fi
 
 docker image prune -f >/dev/null
 echo "✔ API $TAG is running"

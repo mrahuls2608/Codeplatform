@@ -16,6 +16,8 @@ describe('loadConfig', () => {
       databasePoolMax: 10,
       logLevel: 'info',
       trustProxy: 'loopback',
+      alertEmail: undefined,
+      backupsEnabled: false,
       smtpUrl: 'smtp://localhost:1025',
       emailFrom: 'CodePlatform <no-reply@codeplatform.local>',
       oauth: { google: undefined, github: undefined },
@@ -88,5 +90,17 @@ describe('loadConfig', () => {
     expect(run).toThrow('GITHUB_CLIENT_SECRET: set it too, or remove GITHUB_CLIENT_ID');
     expect(run).toThrow('GOOGLE_CLIENT_ID: set it too, or remove GOOGLE_CLIENT_SECRET');
     expect(run).not.toThrow('g-secret-value');
+  });
+
+  test('reads the alert address and whether backups run', () => {
+    const config = loadConfig({
+      ...valid,
+      ALERT_EMAIL: 'ops@example.com',
+      BACKUPS_ENABLED: 'true',
+    });
+    expect(config.alertEmail).toBe('ops@example.com');
+    expect(config.backupsEnabled).toBe(true);
+    expect(() => loadConfig({ ...valid, BACKUPS_ENABLED: 'yes' })).toThrow(/BACKUPS_ENABLED/);
+    expect(() => loadConfig({ ...valid, ALERT_EMAIL: 'not-an-email' })).toThrow(/ALERT_EMAIL/);
   });
 });

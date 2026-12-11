@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { systemPatchSchema, systemSchema } from '../../contracts/system.js';
 import type { Database, Transaction } from '../../db/client.js';
 import {
+  backupReports,
   judgeJobs,
   judges,
   questions,
@@ -11,6 +12,7 @@ import {
 } from '../../db/schema/index.js';
 import { AppError } from '../../http/errors.js';
 import { recordAudit } from '../admin/index.js';
+import { openAlerts } from '../ops/index.js';
 import type { SessionUser } from '../auth/index.js';
 import { priorities } from './submissions.service.js';
 
@@ -102,8 +104,11 @@ export async function rejudgeSubmission(
 }
 
 /** Judges, the queue and recent errors (ADMIN-4). */
-export async function systemStatus(db: Database): Promise<z.infer<typeof systemSchema>> {
-  const [judgeRows, queue, lastHour, errors] = await Promise.all([
+export async function systemStatus(
+  db: Database,
+  backupsEnabled = false,
+): Promise<z.infer<typeof systemSchema>> {
+  const [judgeRows, queue, lastHour, errors, reports, open] = await Promise.all([
     db
       .select({
         id: judges.id,
@@ -142,7 +147,10 @@ export async function systemStatus(db: Database): Promise<z.infer<typeof systemS
       )
       .orderBy(sql`${submissions.judgedAt} DESC`)
       .limit(20),
+    db.select().from(backupReports),
+    openAlerts(db),
   ]);
+  const report = (kind: 'BASE' | 'WAL' | 'DISK') => reports.find((r) => r.kind === kind);
   const q = queue.rows[0];
   const h = lastHour.rows[0];
   return {
@@ -153,6 +161,17 @@ export async function systemStatus(db: Database): Promise<z.infer<typeof systemS
       oldestWaitSeconds: q?.oldest ?? null,
     },
     lastHour: { judged: h?.judged ?? 0, judgeErrors: h?.errors ?? 0 },
+    backups: {
+      enabled: backupsEnabled,
+      fullCopyAt: report('BASE')?.reportedAt.toISOString() ?? null,
+      logSentAt: report('WAL')?.reportedAt.toISOString() ?? null,
+      diskPercent: report('DISK')?.value ?? null,
+    },
+    alerts: open.map((a) => ({
+      kind: a.kind,
+      message: a.message,
+      openedAt: a.openedAt.toISOString(),
+    })),
     recentErrors: errors.map((e) => ({ ...e, judgedAt: e.judgedAt?.toISOString() ?? null })),
   };
 }
@@ -162,6 +181,7 @@ export async function changeSystem(
   db: Database,
   admin: SessionUser,
   body: z.infer<typeof systemPatchSchema>,
+  backupsEnabled = false,
 ) {
   await db.transaction(async (tx) => {
     const [judge] = await tx
@@ -178,5 +198,5 @@ export async function changeSystem(
       reason: body.reason,
     });
   });
-  return systemStatus(db);
+  return systemStatus(db, backupsEnabled);
 }

@@ -25,6 +25,17 @@ export const systemSchema = z
       oldestWaitSeconds: z.number().int().nullable(),
     }),
     lastHour: z.object({ judged: z.number().int(), judgeErrors: z.number().int() }),
+    /** Newest backup reports (deploy/backup); null until the first one. */
+    backups: z.object({
+      enabled: z.boolean(),
+      fullCopyAt: z.iso.datetime().nullable(),
+      logSentAt: z.iso.datetime().nullable(),
+      diskPercent: z.number().int().nullable(),
+    }),
+    /** Problems right now; each is emailed to ALERT_EMAIL (docs/architecture.md, section 12). */
+    alerts: z.array(
+      z.object({ kind: z.string(), message: z.string(), openedAt: z.iso.datetime() }),
+    ),
     recentErrors: z.array(
       z.object({
         submissionId: z.uuid(),

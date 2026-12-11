@@ -20,7 +20,13 @@ const idOf = (schema: typeof submissionIdOnlySchema, params: unknown, what: stri
 };
 
 /** docs/api-spec.md, section 13: rejudging and the system page (ADMIN-3, ADMIN-4). */
-export function operationsRoutes({ db }: { db: Database }): Router {
+export function operationsRoutes({
+  db,
+  backupsEnabled = false,
+}: {
+  db: Database;
+  backupsEnabled?: boolean;
+}): Router {
   const router = Router();
   router.use(
     ['/admin/questions', '/admin/submissions', '/admin/system'],
@@ -41,12 +47,12 @@ export function operationsRoutes({ db }: { db: Database }): Router {
   });
 
   router.get('/admin/system', async (_req, res) => {
-    res.json(await systemStatus(db));
+    res.json(await systemStatus(db, backupsEnabled));
   });
 
   router.patch('/admin/system', async (req, res) => {
     const { body } = validate(req, { body: systemPatchSchema });
-    res.json(await changeSystem(db, currentUser(req), body));
+    res.json(await changeSystem(db, currentUser(req), body, backupsEnabled));
   });
 
   return router;

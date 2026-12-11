@@ -24,6 +24,13 @@ const configSchema = z.object({
   /** GitHub sign-in. Set both or neither; without them the button is hidden. */
   GITHUB_CLIENT_ID: blankAsMissing(z.string().trim().min(1).max(300)),
   GITHUB_CLIENT_SECRET: blankAsMissing(z.string().trim().min(1).max(300)),
+  /** Who gets alert emails: slow queue, no judge, old backups, full disk. Empty: alerts are only logged. */
+  ALERT_EMAIL: blankAsMissing(z.email({ error: 'Use an email address' })),
+  /** `true` once the backup containers run (apps/api/deploy/backup): their reports are then checked. */
+  BACKUPS_ENABLED: z
+    .enum(['true', 'false'], { error: 'Use true or false' })
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 /** Local default: Mailpit from compose.yml catches every email (http://localhost:8025). */
@@ -38,6 +45,8 @@ export type Config = Readonly<{
   databasePoolMax: number;
   logLevel: (typeof logLevels)[number];
   trustProxy: string;
+  alertEmail: string | undefined;
+  backupsEnabled: boolean;
   smtpUrl: string;
   emailFrom: string;
   /** Only the providers whose ID and secret are both set. */
@@ -94,6 +103,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePoolMax: s.DATABASE_POOL_MAX,
     logLevel: s.LOG_LEVEL,
     trustProxy: s.TRUST_PROXY,
+    alertEmail: s.ALERT_EMAIL,
+    backupsEnabled: s.BACKUPS_ENABLED,
     smtpUrl: s.SMTP_URL ?? localSmtpUrl,
     emailFrom: s.EMAIL_FROM ?? localEmailFrom,
     oauth: Object.freeze({

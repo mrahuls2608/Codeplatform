@@ -25,7 +25,7 @@ export const apiBasePath = '/api/v1';
 const serverToServerPrefixes = ['/internal/'] as const;
 
 export type AppDependencies = {
-  config: Pick<Config, 'appOrigin' | 'trustProxy'>;
+  config: Pick<Config, 'appOrigin' | 'trustProxy'> & Partial<Pick<Config, 'backupsEnabled'>>;
   database: DatabaseHandle;
   logger: Logger;
   mailer: Mailer;
@@ -117,7 +117,7 @@ export function createApp({
   api.use(accountRoutes({ db: database.db }));
   api.use(questionRoutes({ db: database.db }));
   api.use(authoringRoutes({ db: database.db }));
-  api.use(operationsRoutes({ db: database.db }));
+  api.use(operationsRoutes({ db: database.db, backupsEnabled: config.backupsEnabled ?? false }));
   api.use(submissionRoutes({ db: database.db }));
   api.use(mockRoutes({ db: database.db }));
   api.use(adminRoutes({ db: database.db }));

@@ -1,5 +1,6 @@
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, type DatabaseHandle } from './db/client.js';
+import { createSmtpMailer, type Mailer } from './email/mailer.js';
 import { deleteExpiredRateLimits } from './http/rate-limit.js';
 import { createLogger, type Logger } from './logger.js';
 import {
@@ -7,17 +8,45 @@ import {
   deleteOldEmailTokens,
   deleteOldOAuthSignups,
 } from './modules/auth/index.js';
+import { findProblems, finishExpiredAttempts, sendAlerts } from './modules/ops/index.js';
 import { failExhaustedJobs } from './modules/submissions/index.js';
+
+/** What some tasks need besides the database. */
+export type TaskContext = {
+  mailer?: Mailer;
+  alertEmail?: string;
+  backupsEnabled: boolean;
+};
 
 export type ScheduledTask = {
   /** Unique name; also picks the advisory lock, so two copies never overlap. */
   name: string;
   everyMs: number;
-  run: (database: DatabaseHandle, logger: Logger) => Promise<void>;
+  run: (database: DatabaseHandle, logger: Logger, context: TaskContext) => Promise<void>;
 };
 
 /** Modules add their scheduled work here (docs/architecture.md, section 10). */
 export const scheduledTasks: readonly ScheduledTask[] = [
+  {
+    name: 'finish-expired-attempts',
+    everyMs: 30 * 1000,
+    run: async ({ db }, logger) => {
+      const finished = await finishExpiredAttempts(db);
+      if (finished > 0) logger.info({ finished }, 'Finished tests whose time ran out');
+    },
+  },
+  {
+    name: 'check-alerts',
+    everyMs: 60 * 1000,
+    run: async ({ db }, logger, context) => {
+      const problems = await findProblems(db, { backups: context.backupsEnabled });
+      if (context.mailer && context.alertEmail) {
+        await sendAlerts(db, context.mailer, context.alertEmail, problems, logger);
+      } else {
+        for (const p of problems) logger.warn({ alert: p.kind }, p.message);
+      }
+    },
+  },
   {
     name: 'fail-exhausted-judge-jobs',
     everyMs: 10 * 1000,
@@ -68,6 +97,7 @@ export async function runWithLock(
   task: ScheduledTask,
   database: DatabaseHandle,
   logger: Logger,
+  context: TaskContext = { backupsEnabled: false },
 ): Promise<boolean> {
   const client = await database.pool.connect();
   try {
@@ -80,7 +110,7 @@ export async function runWithLock(
       return false;
     }
     try {
-      await task.run(database, logger.child({ task: task.name }));
+      await task.run(database, logger.child({ task: task.name }), context);
       return true;
     } finally {
       await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [task.name]);
@@ -104,10 +134,17 @@ function start(): void {
 
   const logger = createLogger(config).child({ process: 'tasks' });
   const database = createDatabase({ url: config.databaseUrl, max: 2 });
+  const context: TaskContext = {
+    backupsEnabled: config.backupsEnabled,
+    ...(config.alertEmail && {
+      alertEmail: config.alertEmail,
+      mailer: createSmtpMailer({ url: config.smtpUrl, from: config.emailFrom }),
+    }),
+  };
 
   const timers = scheduledTasks.map((task) => {
     const tick = () => {
-      runWithLock(task, database, logger).catch((error: unknown) => {
+      runWithLock(task, database, logger, context).catch((error: unknown) => {
         logger.error({ err: error, task: task.name }, 'Scheduled task failed');
       });
     };

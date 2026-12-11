@@ -149,6 +149,8 @@ docker compose exec api node dist/scripts/load-starter-set.js <your username>
 
 Questions that already exist are skipped, so running it again is safe. It also queues each coding question's Python reference solution, so once the judge server runs, the editor shows every reference as accepted. Read through the questions before the beta: the tests check every coding answer automatically, but the wording and the MCQ answers need a person's eye.
 
+**10. Backups and alerts.** Make a free bucket (Cloudflare R2 or Oracle Object Storage), add its key and `ALERT_EMAIL` to the API's `.env`, and deploy again. Steps, the alert list and how to restore: [apps/api/deploy/backup/README.md](../../api/deploy/backup/README.md). Then do one practice restore, as the security checklist asks.
+
 ## 🩺 Day to day
 
 ```bash
@@ -160,6 +162,5 @@ bash deploy.sh sha-1a2b3c4                             # roll back to an earlier
 
 ## 📝 Not yet
 
-- 💾 **Backups**: daily full backup and WAL every 15 minutes to outside storage ([architecture.md §11](../../../docs/architecture.md#11-deployment)).
 - ⛔ **Event freeze**: no deploys from 1 hour before an event until it's final. Needs events first.
 - ⚖️ **Judge on staging**: the judge server connects over the private network once phase 1 works on it.

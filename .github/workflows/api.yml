@@ -61,6 +61,16 @@ jobs:
       - name: Build
         run: pnpm build
 
+  restore:
+    name: Backup restore test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Back up, add data, restore into a new volume, check every row
+        run: bash deploy/backup/restore-test.sh
+
   image:
     name: Docker image
     runs-on: ubuntu-latest
@@ -185,7 +195,10 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
 
       - name: Copy the deploy files
-        run: scp -q deploy/compose.yml deploy/deploy.sh "$TARGET:$DIR/"
+        run: |
+          scp -q deploy/compose.yml deploy/deploy.sh "$TARGET:$DIR/"
+          ssh "$TARGET" "mkdir -p $DIR/backup"
+          scp -q deploy/backup/*.sh deploy/backup/pg_hba.conf "$TARGET:$DIR/backup/"
 
       - name: Migrate and restart
         run: ssh "$TARGET" "cd $DIR && bash deploy.sh sha-${GITHUB_SHA::7}"
