@@ -39,6 +39,12 @@ const table: Record<string, Who> = {
   'GET /api/v1/auth/oauth/:provider': 'public',
   'GET /api/v1/auth/oauth/:provider/callback': 'public',
 
+  'PATCH /api/v1/users/me': 'user',
+  'DELETE /api/v1/users/me': 'user',
+  'POST /api/v1/auth/password/change': 'user',
+  'DELETE /api/v1/auth/emails/:email': 'user',
+  'GET /api/v1/users/:username': 'public',
+
   'GET /api/v1/admin/users': 'admin',
   'GET /api/v1/admin/users/:id': 'admin',
   'PATCH /api/v1/admin/users/:id': 'admin',
@@ -86,14 +92,19 @@ describe('permission table', () => {
     expect(Object.keys(table).sort()).toEqual(listRoutes(app));
   });
 
-  const filled = (path: string) => path.replace(':provider', 'google').replace(':id', randomUUID());
+  const filled = (path: string) =>
+    path
+      .replace(':provider', 'google')
+      .replace(':id', randomUUID())
+      .replace(':email', 'nobody%40example.com')
+      .replace(':username', 'nobody');
 
   test.each(Object.entries(table))('%s is for %s', async (route, who) => {
     const [method, path] = route.split(' ') as [string, string];
     for (const caller of roles) {
       const cookie = caller === 'guest' ? undefined : await signedIn(caller);
       const agent = request(app);
-      const req = agent[method.toLowerCase() as 'get' | 'post' | 'patch'](filled(path))
+      const req = agent[method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'](filled(path))
         .set('Origin', testOrigin)
         .set('X-Forwarded-For', nextIp());
       if (cookie) req.set('Cookie', cookie);

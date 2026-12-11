@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { DatabaseError } from 'pg';
 import type { Me, User } from '../../contracts/auth.js';
 import { withTransaction, type Database } from '../../db/client.js';
-import { userEmails, users } from '../../db/schema/index.js';
+import { oauthIdentities, userEmails, users } from '../../db/schema/index.js';
 import { AppError } from '../../http/errors.js';
 import { hashPassword, passwordProblem, verifyNothing, verifyPassword } from './password.js';
 import { createSession, type SessionUser } from './sessions.js';
@@ -133,6 +133,15 @@ export async function me(db: Database, user: SessionUser): Promise<Me> {
     .from(userEmails)
     .where(eq(userEmails.userId, user.id))
     .orderBy(desc(userEmails.isPrimary), asc(userEmails.email));
+  const [account] = await db
+    .select({ hasPassword: sql<boolean>`${users.passwordHash} IS NOT NULL` })
+    .from(users)
+    .where(eq(users.id, user.id));
+  const providers = await db
+    .select({ provider: oauthIdentities.provider })
+    .from(oauthIdentities)
+    .where(eq(oauthIdentities.userId, user.id))
+    .orderBy(asc(oauthIdentities.provider));
   return {
     user: toUser(user),
     emails: emails.map((e) => ({
@@ -140,6 +149,10 @@ export async function me(db: Database, user: SessionUser): Promise<Me> {
       isPrimary: e.isPrimary,
       verified: e.verifiedAt !== null,
     })),
+    signIn: [
+      ...(account?.hasPassword ? (['PASSWORD'] as const) : []),
+      ...providers.map((p) => p.provider),
+    ],
     workspaces: [],
   };
 }

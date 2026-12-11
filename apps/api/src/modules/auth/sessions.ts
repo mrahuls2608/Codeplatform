@@ -16,7 +16,12 @@ export type SessionUser = {
   createdAt: Date;
 };
 
-export type FoundSession = { user: SessionUser; tokenHash: Buffer; renewed: boolean };
+export type FoundSession = {
+  user: SessionUser;
+  tokenHash: Buffer;
+  renewed: boolean;
+  signedInAt: Date;
+};
 
 export function hashToken(token: string): Buffer {
   return createHash('sha256').update(token).digest();
@@ -47,6 +52,7 @@ export async function findSession(db: Database, token: string): Promise<FoundSes
       timeZone: users.timeZone,
       createdAt: users.createdAt,
       renew: sql<boolean>`${sessions.expiresAt} < now() + ${renewWhenLeft}`,
+      signedInAt: sessions.createdAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -60,14 +66,14 @@ export async function findSession(db: Database, token: string): Promise<FoundSes
     );
   if (!row) return null;
 
-  const { renew, ...user } = row;
+  const { renew, signedInAt, ...user } = row;
   if (renew) {
     await db
       .update(sessions)
       .set({ expiresAt: sql`now() + make_interval(days => ${sessionDays})` })
       .where(eq(sessions.tokenHash, tokenHash));
   }
-  return { user, tokenHash, renewed: renew };
+  return { user, tokenHash, renewed: renew, signedInAt };
 }
 
 export async function deleteSession(db: Database, tokenHash: Buffer): Promise<void> {

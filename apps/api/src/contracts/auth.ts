@@ -33,6 +33,8 @@ export const meSchema = z
   .object({
     user: userSchema,
     emails: z.array(userEmailSchema),
+    /** How the person can sign in; settings shows these. */
+    signIn: z.array(z.enum(['PASSWORD', 'GOOGLE', 'GITHUB'])),
     /** Contest and company accounts. Always empty until phase 5. */
     workspaces: z.array(workspaceSummarySchema),
   })

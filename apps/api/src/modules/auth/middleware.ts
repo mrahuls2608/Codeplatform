@@ -15,6 +15,8 @@ declare global {
       user?: SessionUser;
       /** Hash of this request's session token, for signing out. */
       sessionTokenHash?: Buffer;
+      /** When this session signed in, for actions that need a recent sign-in. */
+      sessionSignedInAt?: Date;
     }
   }
 }
@@ -33,6 +35,7 @@ export function loadSession(db: Database): RequestHandler {
       if (found) {
         req.user = found.user;
         req.sessionTokenHash = found.tokenHash;
+        req.sessionSignedInAt = found.signedInAt;
         if (found.renewed) setSessionCookie(res, token);
       }
     }

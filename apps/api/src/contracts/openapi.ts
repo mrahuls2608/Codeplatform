@@ -16,6 +16,12 @@ import {
   verifyEmailBodySchema,
 } from './auth.js';
 import {
+  changePasswordBodySchema,
+  deleteMeBodySchema,
+  profileSchema,
+  updateMeBodySchema,
+} from './account.js';
+import {
   adminUserListSchema,
   adminUserPatchSchema,
   adminUserQuerySchema,
@@ -265,6 +271,81 @@ export function buildOpenApiDocument() {
         description:
           'Signed in → returnTo; new person → /signup/finish; otherwise → /signin?error=cancelled|expired|failed|no-email|email-in-use|other-account|banned|unavailable|too-many',
       },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/users/me',
+    tags: ['Settings'],
+    summary: 'Change your username, time zone or main email',
+    security: [{ [session.name]: [] }],
+    request: { body: { content: json(updateMeBodySchema) } },
+    responses: {
+      200: { description: 'Saved', content: json(userSchema) },
+      400: error('VALIDATION_FAILED, with a message per field'),
+      401: error('NOT_SIGNED_IN'),
+      409: error('USERNAME_TAKEN'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/users/me',
+    tags: ['Settings'],
+    summary: 'Delete your account. Results stay under deleted-…; everything personal goes.',
+    security: [{ [session.name]: [] }],
+    request: { body: { content: json(deleteMeBodySchema) } },
+    responses: {
+      204: { description: 'Deleted and signed out everywhere' },
+      400: error('VALIDATION_FAILED: wrong password or username'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: admins, or no sign-in in the last 15 minutes without a password'),
+      409: error('OWNS_WORKSPACE, once contest and company accounts exist'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/password/change',
+    tags: ['Settings'],
+    summary: 'Change or set your password; your other sessions end',
+    security: [{ [session.name]: [] }],
+    request: { body: { content: json(changePasswordBodySchema) } },
+    responses: {
+      204: { description: 'Changed' },
+      400: error('VALIDATION_FAILED'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: admins, or a first password without a recent sign-in'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/auth/emails/{email}',
+    tags: ['Settings'],
+    summary: 'Remove one of your extra emails',
+    security: [{ [session.name]: [] }],
+    request: { params: z.object({ email: z.email() }) },
+    responses: {
+      204: { description: 'Removed' },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: your main email'),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/users/{username}',
+    tags: ['Profiles'],
+    summary: "A person's public profile",
+    request: { params: z.object({ username: z.string() }) },
+    responses: {
+      200: { description: 'The profile', content: json(profileSchema) },
+      404: error('NOT_FOUND, also for deleted and banned people'),
     },
   });
 

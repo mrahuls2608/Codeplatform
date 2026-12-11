@@ -80,6 +80,8 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     expiresAt: time().notNull(),
+    /** When the person signed in; renewing doesn't change it. For "recent sign-in" checks. */
+    createdAt: time().notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tokenHash] }), index('sessions_user_idx').on(t.userId)],
 );

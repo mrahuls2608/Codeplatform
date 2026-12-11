@@ -5,3 +5,8 @@ export { deleteExpiredSessions } from './sessions.js';
 export { oauthRoutes } from './oauth/oauth.routes.js';
 export { deleteOldOAuthSignups } from './oauth/oauth.service.js';
 export { createProviders, type OAuthProviders } from './oauth/providers.js';
+export { databaseError, toUser, usernameTaken } from './auth.service.js';
+export { hashPassword, passwordProblem, verifyPassword } from './password.js';
+export { clearSessionCookie } from './cookie.js';
+export type { SessionUser } from './sessions.js';
+export { usernameProblem } from './username.js';
