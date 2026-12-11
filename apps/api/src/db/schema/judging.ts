@@ -6,7 +6,6 @@ import {
   date,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   smallint,
@@ -16,6 +15,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { questions } from './questions.js';
+import { jsonValue } from './json-value.js';
 import { users } from './users.js';
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -126,9 +126,9 @@ export const submissionTests = pgTable(
     verdict: text({ enum: verdicts }).notNull(),
     timeMs: integer(),
     memoryKb: integer(),
-    args: jsonb().$type<unknown[]>(),
-    expected: jsonb().$type<unknown>(),
-    returned: jsonb().$type<unknown>(),
+    args: jsonValue<unknown[]>()(),
+    expected: jsonValue<unknown>()(),
+    returned: jsonValue<unknown>()(),
     printed: text(),
     errorText: text(),
   },

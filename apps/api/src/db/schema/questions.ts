@@ -12,6 +12,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { jsonValue } from './json-value.js';
 import { users } from './users.js';
 
 export const questionTypes = ['CODING', 'MCQ'] as const;
@@ -112,8 +113,8 @@ export const tests = pgTable(
       .references(() => questions.id, { onDelete: 'cascade' }),
     position: smallint().notNull(),
     isSample: boolean().notNull(),
-    args: jsonb().$type<unknown[]>().notNull(),
-    expected: jsonb().$type<unknown>().notNull(),
+    args: jsonValue<unknown[]>()().notNull(),
+    expected: jsonValue<unknown>()().notNull(),
     explanation: text(),
   },
   // The migration makes this unique key DEFERRABLE, so tests can be reordered in one transaction.

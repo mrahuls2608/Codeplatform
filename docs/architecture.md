@@ -186,7 +186,7 @@ Each test runs in a new `isolate` box:
 
 ### Verdict order
 
-The first match wins: sandbox failure → `JUDGE_ERROR` path, output over 1 MB → `OUTPUT_LIMIT`, killed for memory → `MEMORY_LIMIT`, CPU or wall time exceeded → `TIME_LIMIT`, crash, non-zero exit or no marker → `RUNTIME_ERROR`, different value → `WRONG_ANSWER`, otherwise passed.
+The first match wins: sandbox failure → `JUDGE_ERROR` path, output over 1 MB → `OUTPUT_LIMIT`, killed for memory → `MEMORY_LIMIT`, CPU or wall time exceeded → `TIME_LIMIT`, crash, non-zero exit or no marker → `RUNTIME_ERROR`, different value → `WRONG_ANSWER`, otherwise passed. Java, Node and Python stop themselves at their heap limit before the control group does, so their out-of-memory errors count as `MEMORY_LIMIT` too. Doubles match within 1e-6, absolute or relative; `UNORDERED` ignores the order of the outer list only.
 
 ### Hosted backup
 

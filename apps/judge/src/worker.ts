@@ -10,7 +10,8 @@ export type Worker = {
 type Options<Job> = {
   slots: number;
   claim: () => Promise<Job | null>;
-  handle: (job: Job) => Promise<void>;
+  /** Gets the slot number too, so each slot can use its own sandbox boxes. */
+  handle: (job: Job, slot: number) => Promise<void>;
   logger: Logger;
   /** Wait after an empty queue before asking again. */
   idleDelayMs?: number;
@@ -56,7 +57,7 @@ export function createWorker<Job>({
         continue;
       }
       try {
-        await handle(job);
+        await handle(job, slot);
       } catch (error) {
         log.error({ err: error }, 'Handling a job failed');
       }

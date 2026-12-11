@@ -1,10 +1,12 @@
 import { createApiClient } from './api-client.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createLogger } from './logger.js';
-import { createRunSubmission } from './run-submission.js';
+import { createJudgeJob } from './judge-job.js';
+import { createIsolateSandbox, createProcessSandbox } from './sandbox.js';
+import { javaSettingsDirs } from './toolchains.js';
 import { createWorker } from './worker.js';
 
-function start(): void {
+async function start(): Promise<void> {
   let config;
   try {
     config = loadConfig();
@@ -21,7 +23,18 @@ function start(): void {
   const worker = createWorker({
     slots: config.slots,
     claim: () => api.claim(),
-    handle: createRunSubmission(api, logger),
+    handle: createJudgeJob({
+      api,
+      logger,
+      sandbox:
+        config.sandbox === 'isolate'
+          ? createIsolateSandbox({ isolate: config.isolate, optDir: config.toolchains.opt })
+          : createProcessSandbox(),
+      toolchains: {
+        ...config.toolchains,
+        javaDirs: await javaSettingsDirs(config.toolchains.javaHome),
+      },
+    }),
     logger,
   });
 
@@ -41,11 +54,16 @@ function start(): void {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 
-  logger.info({ slots: config.slots, api: config.apiUrl }, 'Judge started');
+  if (config.sandbox !== 'isolate')
+    logger.warn('JUDGE_SANDBOX=process: code runs without a sandbox. Local use only.');
+  logger.info(
+    { slots: config.slots, api: config.apiUrl, sandbox: config.sandbox },
+    'Judge started',
+  );
   worker.run().catch((error: unknown) => {
     logger.fatal({ err: error }, 'Judge crashed');
     process.exit(1);
   });
 }
 
-start();
+await start();

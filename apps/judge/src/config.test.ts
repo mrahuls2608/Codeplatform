@@ -16,7 +16,25 @@ describe('loadConfig', () => {
       judgeToken: 'x'.repeat(32),
       slots: 1,
       logLevel: 'info',
+      sandbox: 'isolate',
+      isolate: 'isolate',
+      toolchains: {
+        opt: '/opt/codeplatform',
+        gcc: 'gcc',
+        gxx: 'g++',
+        javaHome: null,
+        python: 'python3',
+        node: 'node',
+        esbuild: 'esbuild',
+      },
     });
+  });
+
+  it('refuses running code without a sandbox in production', () => {
+    expect(() =>
+      loadConfig({ ...valid, NODE_ENV: 'production', JUDGE_SANDBOX: 'process' }),
+    ).toThrow(/production must use isolate/);
+    expect(loadConfig({ ...valid, JUDGE_SANDBOX: 'process' }).sandbox).toBe('process');
   });
 
   it('reads the number of slots', () => {

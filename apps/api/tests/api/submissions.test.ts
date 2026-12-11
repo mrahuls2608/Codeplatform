@@ -237,6 +237,66 @@ describe('submissions and the judge queue', () => {
     await emptyQueue();
   });
 
+  test('keeps a long value as text all the way to the judge and back', async () => {
+    const person = await signUp();
+    const q = await makeQuestion((await signUp()).id);
+    await db()
+      .update(questions)
+      .set({ signature: { name: 'add', params: [{ name: 'a', type: 'long' }], returns: 'long' } })
+      .where(eq(questions.id, q.id));
+    await db().delete(tests).where(eq(tests.questionId, q.id));
+    await db()
+      .insert(tests)
+      .values({
+        questionId: q.id,
+        position: 1,
+        isSample: true,
+        args: ['9007199254740993'],
+        expected: '6',
+      });
+    const sent = (await submit(person.cookie, { questionId: q.id }).expect(201)).body as {
+      id: string;
+    };
+    const job = claimedJobSchema.parse((await judge().post('/claim').expect(200)).body);
+    const suite = judgeTestsSchema.parse(
+      (await judge().get(`/questions/${q.id}/tests?revision=${job.revision}`).expect(200)).body,
+    );
+    expect(suite.tests[0]).toMatchObject({ stdin: '9007199254740993\n', expected: '6' });
+    await judge()
+      .post(`/jobs/${sent.id}/result`, {
+        leaseToken: job.leaseToken,
+        verdict: 'ACCEPTED',
+        timeMs: 1,
+        memoryKb: 1,
+        compileOutput: null,
+        tests: [
+          {
+            position: 1,
+            verdict: 'ACCEPTED',
+            timeMs: 1,
+            memoryKb: 1,
+            returned: '6',
+            printed: '',
+            errorText: null,
+          },
+        ],
+      })
+      .expect(204);
+    const full = submissionSchema.parse(
+      (
+        await request(app)
+          .get(`/api/v1/submissions/${sent.id}`)
+          .set('Cookie', person.cookie)
+          .expect(200)
+      ).body,
+    );
+    expect(full.tests[0]).toMatchObject({
+      args: ['9007199254740993'],
+      expected: '6',
+      returned: '6',
+    });
+  });
+
   test('takes contest-free practice before reference jobs, oldest first', async () => {
     const author = await signUp();
     const q = await makeQuestion(author.id);

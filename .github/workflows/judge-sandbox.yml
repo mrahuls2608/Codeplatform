@@ -9,6 +9,10 @@ on:
       - 'apps/judge/deploy/judge-setup.sh'
       - 'apps/judge/deploy/judge-trial.sh'
       - 'apps/judge/deploy/trial/**'
+      - 'apps/judge/src/sandbox.ts'
+      - 'apps/judge/src/languages.ts'
+      - 'apps/judge/src/judge-job.ts'
+      - 'apps/judge/tests/programs/**'
       - '.github/workflows/judge-sandbox.yml'
   push:
     branches: [main]
@@ -16,6 +20,10 @@ on:
       - 'apps/judge/deploy/judge-setup.sh'
       - 'apps/judge/deploy/judge-trial.sh'
       - 'apps/judge/deploy/trial/**'
+      - 'apps/judge/src/sandbox.ts'
+      - 'apps/judge/src/languages.ts'
+      - 'apps/judge/src/judge-job.ts'
+      - 'apps/judge/tests/programs/**'
       - '.github/workflows/judge-sandbox.yml'
   workflow_dispatch:
 
@@ -34,7 +42,7 @@ jobs:
   trial:
     name: Setup and trial
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
@@ -52,6 +60,22 @@ jobs:
 
       - name: Trial, as a normal user
         run: bash deploy/judge-trial.sh "$RUNNER_TEMP/judge-trial-report.md"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install the judge
+        run: corepack enable && pnpm install --frozen-lockfile
+
+      # The whole judge, not only the trial: compile, run each test, verdicts, and the
+      # hostile programs only a real sandbox can stop.
+      - name: Reference and hostile programs in isolate
+        run: |
+          set -a
+          . /etc/codeplatform-judge/toolchains.env
+          set +a
+          JUDGE_TEST_SANDBOX=isolate pnpm test:programs
 
       - name: Report
         if: always()
