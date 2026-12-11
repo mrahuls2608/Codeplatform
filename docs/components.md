@@ -171,7 +171,7 @@ The steps of an ownership transfer: confirmed by owner, accepted by new owner, a
 | Phase | Components |
 | --- | --- |
 | 0 ✅ | Button, Field, TextInput, Badge, Notice, Dialog, Menu, Tabs, Toast. Built in `apps/web/src/ui`; every state is on `/design/components`. |
-| 2 ✅ | Account parts in `apps/web/src/features/auth`: SignInForm, SignUpForm, PasswordInput, AccountArea (Sign in and Sign up, or the account menu), ForgotPasswordForm, ResetPasswordForm, VerifyEmail, VerifyBanner and ResendButton. |
+| 2 ✅ | Account parts in `apps/web/src/features/auth`: SignInForm, SignUpForm, PasswordInput, AccountArea (Sign in and Sign up, or the account menu), ForgotPasswordForm, ResetPasswordForm, VerifyEmail, VerifyBanner, ResendButton, OAuthButtons and FinishSignupForm. |
 | 3 | DataTable, Markdown, CodeEditor, SplitPane, QuestionView, RunBar, SubmissionResult, QuestionEditor, StreakSummary |
 | 4 | TestBar, TestTimer, McqQuestion, QuestionNavigator |
 | 5 | AccountSwitcher, Countdown, Leaderboard, PublishChecklist, RatingSummary, TransferStatus |

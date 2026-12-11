@@ -9,6 +9,11 @@
  *
  * Emails aren't sent. `GET /__fake/links?email=` returns the newest verify
  * and reset tokens for an address, so tests can open the links.
+ *
+ * Google and GitHub: the start link answers at once, as if the person had
+ * pressed Allow, using the profile in the browser's `fake-oauth` cookie:
+ * {"id":"g-1","email":"a@example.com","verified":true} or {"cancel":true}.
+ * FAKE_OAUTH_PROVIDERS picks the buttons (default "google,github").
  */
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -46,6 +51,76 @@ function useToken(token: string, purpose: Purpose): User | undefined {
   if (!found || found.purpose !== purpose) return undefined;
   tokens.delete(token);
   return users.get(found.email);
+}
+
+type Pending = {
+  provider: 'GOOGLE' | 'GITHUB';
+  providerId: string;
+  email: string;
+  returnTo: string;
+};
+const identities = new Map<string, User>();
+const signups = new Map<string, Pending>();
+const providerKeys = (process.env.FAKE_OAUTH_PROVIDERS ?? 'google,github')
+  .split(',')
+  .filter((k) => k === 'google' || k === 'github');
+const labels = { google: 'Google', github: 'GitHub' } as const;
+
+function cookie(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(/;\s*/)) {
+    const at = part.indexOf('=');
+    if (part.slice(0, at) === name) return decodeURIComponent(part.slice(at + 1));
+  }
+  return undefined;
+}
+
+function redirect(
+  res: ServerResponse,
+  location: string,
+  headers: Record<string, string | string[]> = {},
+) {
+  res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', ...headers });
+  res.end();
+}
+
+function safeReturnTo(value: string | null): string {
+  if (!value?.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/';
+  return ['/signin', '/signup', '/signup/finish'].includes(value.split('?')[0]!) ? '/' : value;
+}
+
+/** Plays Google or GitHub: the person pressed Allow (or Cancel). */
+function oauthStart(req: IncomingMessage, res: ServerResponse, key: string) {
+  if (!(providerKeys as string[]).includes(key)) return redirect(res, '/signin?error=off');
+  const query = new URL(req.url ?? '', 'http://fake').searchParams;
+  const returnTo = safeReturnTo(query.get('returnTo'));
+  const back = (error: string) => redirect(res, `/signin?error=${error}&provider=${key}`);
+  type Profile = { id?: string; email?: string; verified?: boolean; cancel?: boolean };
+  let profile: Profile;
+  try {
+    profile = (JSON.parse(cookie(req, 'fake-oauth') ?? 'null') as Profile | null) ?? {};
+  } catch {
+    profile = {};
+  }
+  if (profile.cancel) return back('cancelled');
+  if (!profile.id) return back('failed');
+
+  const provider = key === 'google' ? 'GOOGLE' : 'GITHUB';
+  const connected = identities.get(`${provider}:${profile.id}`);
+  if (connected) return redirect(res, returnTo, { 'Set-Cookie': startSession(connected) });
+
+  const email = profile.email?.toLowerCase();
+  if (!email || profile.verified === false) return back('no-email');
+  const owner = users.get(email);
+  if (owner) {
+    if (!owner.verified) return back('email-in-use');
+    identities.set(`${provider}:${profile.id}`, owner);
+    return redirect(res, returnTo, { 'Set-Cookie': startSession(owner) });
+  }
+  const token = randomBytes(32).toString('base64url');
+  signups.set(token, { provider, providerId: profile.id, email, returnTo });
+  return redirect(res, '/signup/finish', {
+    'Set-Cookie': `__Host-oauth-signup=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800`,
+  });
 }
 
 const badToken = (res: ServerResponse) =>
@@ -220,6 +295,85 @@ createServer((req, res) => {
         user.verified = true;
         for (const [token, owner] of sessions) if (owner === user) sessions.delete(token);
         return send(res, 204, undefined, { 'Set-Cookie': clearCookie });
+      }
+
+      case 'GET /api/v1/auth/oauth/providers':
+        return send(res, 200, {
+          providers: providerKeys.map((key) => ({
+            key,
+            label: labels[key],
+          })),
+        });
+
+      case 'GET /api/v1/auth/oauth/google':
+      case 'GET /api/v1/auth/oauth/github':
+        return oauthStart(req, res, route.split('/').pop()!);
+
+      case 'GET /api/v1/auth/oauth/signup': {
+        const pending = signups.get(cookie(req, '__Host-oauth-signup') ?? '');
+        if (!pending) {
+          return fail(
+            res,
+            400,
+            'BAD_TOKEN',
+            'This sign-in has expired. Start again with Google or GitHub.',
+          );
+        }
+        const suggested = pending.email
+          .split('@')[0]!
+          .replace(/[^A-Za-z0-9_-]/g, '')
+          .slice(0, 20);
+        return send(res, 200, {
+          provider: pending.provider,
+          email: pending.email,
+          suggestedUsername: /^[A-Za-z][A-Za-z0-9_-]{2,19}$/.test(suggested) ? suggested : null,
+        });
+      }
+
+      case 'POST /api/v1/auth/oauth/complete': {
+        const token = cookie(req, '__Host-oauth-signup') ?? '';
+        const pending = signups.get(token);
+        if (!pending) {
+          return fail(
+            res,
+            400,
+            'BAD_TOKEN',
+            'This sign-in has expired. Start again with Google or GitHub.',
+          );
+        }
+        const username = str((await readBody(req)).username).trim();
+        if (!/^[A-Za-z][A-Za-z0-9_-]{2,19}$/.test(username)) {
+          return fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+            fields: {
+              username:
+                'Use 3 to 20 letters, digits, hyphens or underscores, starting with a letter.',
+            },
+          });
+        }
+        if ([...users.values()].some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+          return fail(res, 409, 'USERNAME_TAKEN', 'This username is taken.', {
+            fields: { username: 'This username is taken. Try another.' },
+          });
+        }
+        signups.delete(token);
+        const user: User = {
+          id: crypto.randomUUID(),
+          username,
+          email: pending.email,
+          password: randomBytes(16).toString('hex'),
+          verified: true,
+          createdAt: new Date().toISOString(),
+        };
+        users.set(user.email, user);
+        identities.set(`${pending.provider}:${pending.providerId}`, user);
+        return send(
+          res,
+          201,
+          { user: toUser(user), returnTo: pending.returnTo },
+          {
+            'Set-Cookie': startSession(user),
+          },
+        );
       }
 
       case 'GET /__fake/links': {

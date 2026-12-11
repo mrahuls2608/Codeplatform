@@ -1,5 +1,5 @@
 /** Pages that make no sense to come back to after signing in. */
-const authPages = ['/signin', '/signup', '/forgot-password', '/reset-password'];
+const authPages = ['/signin', '/signup', '/signup/finish', '/forgot-password', '/reset-password'];
 
 /**
  * The page to go to after signing in or up. Only paths on this site are
