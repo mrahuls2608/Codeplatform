@@ -84,10 +84,10 @@ jobs:
             codeplatform-judge:ci
 
           for i in $(seq 1 30); do
-            docker logs api 2>&1 | grep -q 'POST /internal/judge/claim' && break
+            docker logs api 2>&1 | grep -q 'POST /api/v1/internal/judge/claim' && break
             sleep 1
           done
-          docker logs api 2>&1 | grep -q 'POST /internal/judge/claim' \
+          docker logs api 2>&1 | grep -q 'POST /api/v1/internal/judge/claim' \
             || { docker logs judge; echo "::error::The judge never asked the API for a job."; exit 1; }
 
           docker stop judge

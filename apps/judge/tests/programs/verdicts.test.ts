@@ -172,6 +172,7 @@ describe('verdicts for misbehaving programs', () => {
     const result = await judge(hostile.forkBomb, {
       tests: { revision: 1, tests: [{ position: 1, isSample: true, stdin: '', expected: '0' }] },
     });
+    expect(result.compileOutput ?? null).toBeNull();
     expect(result.tests[0]).toMatchObject({ verdict: 'ACCEPTED', returned: '0' });
   });
 
@@ -196,8 +197,12 @@ describe('verdicts for misbehaving programs', () => {
     expect(result.tests[0]!.printed).toContain('@@CP-RESULT-0000');
   });
 
-  it('deep recursion is a runtime error, never a hang', async () => {
-    expect((await judge(hostile.deepRecursion)).verdict).toBe('RUNTIME_ERROR');
+  // The stack may grow up to the memory limit, so the sandbox stops it there; a plain
+  // process hits its stack limit first. Either way it ends, and quickly.
+  it('deep recursion ends as a runtime or memory error, never a hang', async () => {
+    expect(['RUNTIME_ERROR', 'MEMORY_LIMIT']).toContain(
+      (await judge(hostile.deepRecursion)).verdict,
+    );
   });
 
   it('a compiler’s flood of errors is kept, but cut short', async () => {

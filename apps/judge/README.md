@@ -18,7 +18,7 @@ sequenceDiagram
   participant W as ⚖️ Judge slot
   participant A as 🧠 API
   loop Each slot, until stopped
-    W->>A: POST /internal/judge/claim
+    W->>A: POST /api/v1/internal/judge/claim
     alt 204 No job
       W->>W: Wait 1 s
     else 200 Job

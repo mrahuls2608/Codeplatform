@@ -60,6 +60,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** every judge test in [testing.md](testing.md#4-judge-tests) passes on the judge server. Do 1.1 first. If it fails, switch to the fallback in D-05 before building more.
 
+✅ **Phase 1 is built** (1.2–1.7). The harness writes all six languages, the queue and judge endpoints are in the API, and the judge compiles and judges in `isolate`. CI's *Judge sandbox* workflow runs the reference and hostile programs in real isolate on amd64. Still open: **1.1 on the Arm server**, and the same program tests there (`JUDGE_TEST_SANDBOX=isolate pnpm test:programs`).
+
 ### Phase 2: Accounts
 
 | Task | Size | Covers |

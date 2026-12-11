@@ -119,7 +119,7 @@ export const hostile = {
   forkBomb: {
     language: 'C',
     source:
-      '#include <stdio.h>\n#include <unistd.h>\nint main(void) { int started = 0; for (int i = 0; i < 1000; i++) { pid_t p = fork(); if (p == 0) { sleep(5); return 0; } if (p > 0) started++; } printf("\\nMARKER\\n%d\\n", started); return 0; }\n',
+      '#include <stdio.h>\n#include <sys/types.h>\n#include <unistd.h>\nint main(void) { int started = 0; for (int i = 0; i < 1000; i++) { pid_t p = fork(); if (p == 0) { sleep(5); return 0; } if (p > 0) started++; } printf("\\nMARKER\\n%d\\n", started); return 0; }\n',
   },
   network: {
     language: 'C',
