@@ -140,6 +140,15 @@ Set them at repository level: a job's `if` can't see environment-level variables
 
 The audit log records the change with no actor ("Server command line"). From then on, admins change roles on the **Admin → People** page.
 
+**9. Starter questions.** Publish the 30 coding questions and 110 MCQs as the first admin:
+
+```bash
+cd /srv/codeplatform/api
+docker compose exec api node dist/scripts/load-starter-set.js <your username>
+```
+
+Questions that already exist are skipped, so running it again is safe. It also queues each coding question's Python reference solution, so once the judge server runs, the editor shows every reference as accepted. Read through the questions before the beta: the tests check every coding answer automatically, but the wording and the MCQ answers need a person's eye.
+
 ## 🩺 Day to day
 
 ```bash

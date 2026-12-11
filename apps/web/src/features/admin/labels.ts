@@ -37,6 +37,8 @@ export function describeAction(entry: Pick<AuditEntry, 'action' | 'details'>, ti
   const details = entry.details ?? {};
   const role = (value: unknown) =>
     typeof value === 'string' && value in roleLabels ? roleLabels[value as Role] : String(value);
+  const title = typeof details.title === 'string' ? details.title : 'a question';
+  const count = (value: unknown) => (typeof value === 'number' ? value : 0);
   switch (entry.action) {
     case 'user.role':
       return `Changed role from ${role(details.from)} to ${role(details.to)}`;
@@ -50,6 +52,25 @@ export function describeAction(entry: Pick<AuditEntry, 'action' | 'details'>, ti
         : 'Muted';
     case 'user.unmute':
       return 'Unmuted';
+    case 'question.approved':
+    case 'question.publish':
+      return `Published “${title}”`;
+    case 'question.changes-requested':
+      return `Asked for changes to “${title}”`;
+    case 'question.rejected':
+      return `Rejected “${title}”`;
+    case 'question.archive':
+      return `Archived “${title}”`;
+    case 'question.rejudge':
+      return `Rejudged “${title}” (${count(details.submissions)} submissions)`;
+    case 'submission.rejudge':
+      return 'Rejudged one submission';
+    case 'question.seeded':
+      return `Loaded the starter set (${count(details.added)} questions)`;
+    case 'judge.enable':
+      return 'Turned a judge on';
+    case 'judge.disable':
+      return 'Turned a judge off';
     default:
       return entry.action;
   }
@@ -62,4 +83,12 @@ export const auditActions = [
   { value: 'user.unban', label: 'Bans lifted' },
   { value: 'user.mute', label: 'Mutes' },
   { value: 'user.unmute', label: 'Unmutes' },
+  { value: 'question.approved', label: 'Questions approved' },
+  { value: 'question.publish', label: 'Questions published' },
+  { value: 'question.archive', label: 'Questions archived' },
+  { value: 'question.rejudge', label: 'Question rejudges' },
+  { value: 'submission.rejudge', label: 'Submission rejudges' },
+  { value: 'judge.disable', label: 'Judges turned off' },
+  { value: 'judge.enable', label: 'Judges turned on' },
+  { value: 'question.seeded', label: 'Starter set loaded' },
 ] as const;
