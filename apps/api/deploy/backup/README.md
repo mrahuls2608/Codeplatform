@@ -15,11 +15,11 @@ flowchart LR
   T --> A[check-alerts task<br/>emails ALERT_EMAIL]
 ```
 
-| What | How often | Kept |
-| --- | --- | --- |
-| Full copy | Daily | 7 days outside the server (`BACKUP_KEEP_DAYS`), 2 on it |
-| Log (WAL) | At least every 15 minutes | Until older than every full copy kept |
-| Reports to the API | Every 5 minutes | Newest only |
+| What               | How often                 | Kept                                                    |
+| ------------------ | ------------------------- | ------------------------------------------------------- |
+| Full copy          | Daily                     | 7 days outside the server (`BACKUP_KEEP_DAYS`), 2 on it |
+| Log (WAL)          | At least every 15 minutes | Until older than every full copy kept                   |
+| Reports to the API | Every 5 minutes           | Newest only                                             |
 
 **You can lose at most about 15 minutes of data**, and you can restore to any
 moment in the last 7 days.
@@ -53,13 +53,13 @@ The `check-alerts` task runs every minute and emails `ALERT_EMAIL` when
 something needs a person, again every hour while it lasts, and once when it's
 resolved. Open alerts also show at the top of the admin System page.
 
-| Alert | When |
-| --- | --- |
-| A job is waiting | The oldest waiting submission has waited over 60 s |
-| No judge | No turned-on judge has asked for work for 2 minutes |
-| Old log | The log hasn't reached backup storage for 30 minutes |
-| Old full copy | The newest full copy is over 26 hours old |
-| Disk | The app server's disk is over 80% full |
+| Alert            | When                                                 |
+| ---------------- | ---------------------------------------------------- |
+| A job is waiting | The oldest waiting submission has waited over 60 s   |
+| No judge         | No turned-on judge has asked for work for 2 minutes  |
+| Old log          | The log hasn't reached backup storage for 30 minutes |
+| Old full copy    | The newest full copy is over 26 hours old            |
+| Disk             | The app server's disk is over 80% full               |
 
 Judge errors during an event and failed payment webhooks join this list with
 contests (Phase 5) and payments (Phase 8).
@@ -100,10 +100,10 @@ restore before launch. CI runs the same steps on every change
 
 ## Files
 
-| File | Runs in | Does |
-| --- | --- | --- |
-| `backup.sh` | `backup` (postgres image) | Daily full copy, local clean-up, reports |
-| `offsite.sh` | `offsite` (rclone image) | Copies to backup storage, deletes old copies there |
-| `restore.sh` | The server's shell | Fetches a copy and the log into an empty volume |
-| `restore-test.sh` | CI and your machine | Backup, add data, restore, check every row |
-| `pg_hba.conf` | `postgres` | The image's own rules plus replication for `pg_basebackup` |
+| File              | Runs in                   | Does                                                       |
+| ----------------- | ------------------------- | ---------------------------------------------------------- |
+| `backup.sh`       | `backup` (postgres image) | Daily full copy, local clean-up, reports                   |
+| `offsite.sh`      | `offsite` (rclone image)  | Copies to backup storage, deletes old copies there         |
+| `restore.sh`      | The server's shell        | Fetches a copy and the log into an empty volume            |
+| `restore-test.sh` | CI and your machine       | Backup, add data, restore, check every row                 |
+| `pg_hba.conf`     | `postgres`                | The image's own rules plus replication for `pg_basebackup` |

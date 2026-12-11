@@ -22,7 +22,8 @@ cleanup() {
   docker rm -f "$tag-db" "$tag-restored" >/dev/null 2>&1 || true
   docker volume rm -f "$tag-data" "$tag-wal" "$tag-backups" "$tag-restored" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
-  rm -rf "$remote" "$envfile"
+  docker run --rm -v "$remote:/w" "$PG" sh -c 'rm -rf /w/*' >/dev/null 2>&1 || true
+  rm -rf "$remote" "$envfile" 2>/dev/null || true
 }
 trap cleanup EXIT
 step() { printf '\n▸ %s\n' "$*"; }

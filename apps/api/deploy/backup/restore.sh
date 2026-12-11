@@ -25,7 +25,8 @@ OFFSITE=$(grep -E '^OFFSITE=' "$ENV_FILE" | tail -1 | cut -d= -f2-)
 [[ -n $OFFSITE ]] || { echo "OFFSITE is empty in $ENV_FILE" >&2; exit 1; }
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# Files the containers wrote belong to root, so a container removes them.
+trap 'docker run --rm -v "$work:/w" "$POSTGRES_IMAGE" sh -c "rm -rf /w/*" >/dev/null 2>&1; rm -rf "$work" 2>/dev/null || true' EXIT
 rclone() { docker run --rm --env-file "$ENV_FILE" ${RCLONE_MOUNTS:-} -v "$work:/restore" "$RCLONE_IMAGE" "$@"; }
 
 if [[ -z $BASE ]]; then
