@@ -62,7 +62,17 @@ export async function addJudge(db: Database, id: string, slots: number): Promise
  * Leases the next job for 30 s. `SKIP LOCKED` lets several judges claim at once
  * (docs/architecture.md, section 4). The program is built here, with a new marker.
  */
-export async function claimJob(db: Database, judgeId: string): Promise<ClaimedJob | null> {
+export async function claimJob(
+  db: Database,
+  judgeId: string,
+  options: { purposes?: readonly string[] } = {},
+): Promise<ClaimedJob | null> {
+  const onlyPurposes = options.purposes
+    ? sql`AND submission_id IN (SELECT id FROM submissions WHERE purpose IN (${sql.join(
+        options.purposes.map((p) => sql`${p}`),
+        sql`, `,
+      )}))`
+    : sql``;
   return db.transaction(async (tx) => {
     const claimed = await tx.execute<{
       submission_id: string;
@@ -79,6 +89,7 @@ export async function claimJob(db: Database, judgeId: string): Promise<ClaimedJo
         WHERE available_at <= now()
           AND attempts < ${MAX_ATTEMPTS}
           AND (lease_expires_at IS NULL OR lease_expires_at < now())
+          ${onlyPurposes}
         ORDER BY priority, created_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1

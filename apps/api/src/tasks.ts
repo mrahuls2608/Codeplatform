@@ -9,13 +9,21 @@ import {
   deleteOldOAuthSignups,
 } from './modules/auth/index.js';
 import { findProblems, finishExpiredAttempts, sendAlerts } from './modules/ops/index.js';
-import { failExhaustedJobs } from './modules/submissions/index.js';
+import {
+  failExhaustedJobs,
+  judge0Runner,
+  parseLanguageIds,
+  runHostedBackup,
+  type HostedRunner,
+} from './modules/submissions/index.js';
 
 /** What some tasks need besides the database. */
 export type TaskContext = {
   mailer?: Mailer;
   alertEmail?: string;
   backupsEnabled: boolean;
+  /** Set when BACKUP_RUNNER_URL is. */
+  hostedRunner?: HostedRunner;
 };
 
 export type ScheduledTask = {
@@ -33,6 +41,14 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const finished = await finishExpiredAttempts(db);
       if (finished > 0) logger.info({ finished }, 'Finished tests whose time ran out');
+    },
+  },
+  {
+    name: 'send-to-hosted-backup',
+    everyMs: 30 * 1000,
+    run: async ({ db }, logger, context) => {
+      if (!context.hostedRunner) return;
+      await runHostedBackup(db, context.hostedRunner, logger);
     },
   },
   {
@@ -139,6 +155,13 @@ function start(): void {
     ...(config.alertEmail && {
       alertEmail: config.alertEmail,
       mailer: createSmtpMailer({ url: config.smtpUrl, from: config.emailFrom }),
+    }),
+    ...(config.backupRunner && {
+      hostedRunner: judge0Runner({
+        url: config.backupRunner.url,
+        key: config.backupRunner.key,
+        languageIds: parseLanguageIds(config.backupRunner.languages),
+      }),
     }),
   };
 

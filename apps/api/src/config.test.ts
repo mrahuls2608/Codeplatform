@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       trustProxy: 'loopback',
       alertEmail: undefined,
       backupsEnabled: false,
+      backupRunner: undefined,
       smtpUrl: 'smtp://localhost:1025',
       emailFrom: 'CodePlatform <no-reply@codeplatform.local>',
       oauth: { google: undefined, github: undefined },
@@ -102,5 +103,23 @@ describe('loadConfig', () => {
     expect(config.backupsEnabled).toBe(true);
     expect(() => loadConfig({ ...valid, BACKUPS_ENABLED: 'yes' })).toThrow(/BACKUPS_ENABLED/);
     expect(() => loadConfig({ ...valid, ALERT_EMAIL: 'not-an-email' })).toThrow(/ALERT_EMAIL/);
+  });
+
+  test('turns on the hosted runner only with an address', () => {
+    expect(loadConfig(valid).backupRunner).toBeUndefined();
+    const config = loadConfig({
+      ...valid,
+      BACKUP_RUNNER_URL: 'https://judge0-ce.p.rapidapi.com',
+      BACKUP_RUNNER_KEY: 'rapid-key',
+      BACKUP_RUNNER_LANGUAGES: 'PYTHON:71,C:50',
+    });
+    expect(config.backupRunner).toEqual({
+      url: 'https://judge0-ce.p.rapidapi.com',
+      key: 'rapid-key',
+      languages: 'PYTHON:71,C:50',
+    });
+    expect(() => loadConfig({ ...valid, BACKUP_RUNNER_LANGUAGES: 'RUST:1' })).toThrow(
+      /BACKUP_RUNNER_LANGUAGES/,
+    );
   });
 });

@@ -26,6 +26,21 @@ const configSchema = z.object({
   GITHUB_CLIENT_SECRET: blankAsMissing(z.string().trim().min(1).max(300)),
   /** Who gets alert emails: slow queue, no judge, old backups, full disk. Empty: alerts are only logged. */
   ALERT_EMAIL: blankAsMissing(z.email({ error: 'Use an email address' })),
+  /** Hosted code runner (Judge0 API) for practice and mock jobs when no judge of ours is seen. Empty: off. */
+  BACKUP_RUNNER_URL: blankAsMissing(z.url({ protocol: /^https?$/ })),
+  BACKUP_RUNNER_KEY: blankAsMissing(z.string().trim().min(1).max(500)),
+  /** Judge0 language ids, such as C:50,CPP:54,JAVA:62,PYTHON:71,JAVASCRIPT:63,TYPESCRIPT:74. */
+  BACKUP_RUNNER_LANGUAGES: blankAsMissing(
+    z
+      .string()
+      .trim()
+      .regex(
+        /^(C|CPP|JAVA|PYTHON|JAVASCRIPT|TYPESCRIPT):\d+(,(C|CPP|JAVA|PYTHON|JAVASCRIPT|TYPESCRIPT):\d+)*$/,
+        {
+          error: 'Use NAME:id pairs, such as C:50,PYTHON:71',
+        },
+      ),
+  ),
   /** `true` once the backup containers run (apps/api/deploy/backup): their reports are then checked. */
   BACKUPS_ENABLED: z
     .enum(['true', 'false'], { error: 'Use true or false' })
@@ -47,6 +62,7 @@ export type Config = Readonly<{
   trustProxy: string;
   alertEmail: string | undefined;
   backupsEnabled: boolean;
+  backupRunner: Readonly<{ url: string; key: string; languages: string | undefined }> | undefined;
   smtpUrl: string;
   emailFrom: string;
   /** Only the providers whose ID and secret are both set. */
@@ -105,6 +121,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: s.TRUST_PROXY,
     alertEmail: s.ALERT_EMAIL,
     backupsEnabled: s.BACKUPS_ENABLED,
+    backupRunner: s.BACKUP_RUNNER_URL
+      ? Object.freeze({
+          url: s.BACKUP_RUNNER_URL,
+          key: s.BACKUP_RUNNER_KEY ?? '',
+          languages: s.BACKUP_RUNNER_LANGUAGES,
+        })
+      : undefined,
     smtpUrl: s.SMTP_URL ?? localSmtpUrl,
     emailFrom: s.EMAIL_FROM ?? localEmailFrom,
     oauth: Object.freeze({

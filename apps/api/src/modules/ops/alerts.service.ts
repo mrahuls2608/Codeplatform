@@ -34,7 +34,7 @@ export async function findProblems(
     db.execute<{ silent: number | null; enabled: number }>(sql`
       SELECT extract(epoch FROM now() - max(last_seen_at))::int AS silent,
              count(*)::int AS enabled
-      FROM judges WHERE enabled`),
+      FROM judges WHERE enabled AND id <> 'hosted-backup'`),
     db.select().from(backupReports),
   ]);
   const problems: Problem[] = [];
