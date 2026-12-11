@@ -25,7 +25,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </Link>
           {/* Questions · Mock tests · Contests · Rankings arrive with their pages. */}
           <Suspense>
-            <AccountArea username={me?.user.username ?? null} />
+            <AccountArea username={me?.user.username ?? null} isAdmin={me?.user.role === 'ADMIN'} />
           </Suspense>
         </div>
       </header>

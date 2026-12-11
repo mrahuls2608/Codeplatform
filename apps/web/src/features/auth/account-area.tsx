@@ -17,8 +17,14 @@ const linkButton =
   'inline-flex h-9 items-center rounded-control border px-3 text-compact font-medium no-underline whitespace-nowrap';
 
 /** Right side of the top bar: Sign in and Sign up, or the account menu. */
-export function AccountArea({ username }: { username: string | null }) {
-  return username ? <AccountMenu username={username} /> : <SignInLinks />;
+export function AccountArea({
+  username,
+  isAdmin = false,
+}: {
+  username: string | null;
+  isAdmin?: boolean;
+}) {
+  return username ? <AccountMenu username={username} isAdmin={isAdmin} /> : <SignInLinks />;
 }
 
 function SignInLinks() {
@@ -44,7 +50,7 @@ function SignInLinks() {
   );
 }
 
-function AccountMenu({ username }: { username: string }) {
+function AccountMenu({ username, isAdmin }: { username: string; isAdmin: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [signingOut, setSigningOut] = useState(false);
@@ -80,6 +86,12 @@ function AccountMenu({ username }: { username: string }) {
       items={[
         { type: 'label', label: `Personal · ${username}` },
         { type: 'separator' },
+        ...(isAdmin
+          ? [
+              { label: 'Admin', onSelect: () => router.push('/admin/users') },
+              { type: 'separator' as const },
+            ]
+          : []),
         { label: 'Sign out', onSelect: () => void signOut() },
       ]}
     />

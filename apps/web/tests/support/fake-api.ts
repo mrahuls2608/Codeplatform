@@ -14,6 +14,10 @@
  * pressed Allow, using the profile in the browser's `fake-oauth` cookie:
  * {"id":"g-1","email":"a@example.com","verified":true} or {"cancel":true}.
  * FAKE_OAUTH_PROVIDERS picks the buttons (default "google,github").
+ *
+ * Admin pages: `POST /__fake/role` with {"email","role"} sets a role, as the
+ * set-role command does on a real server. The admin endpoints keep the main
+ * rules (a reason, the last admin, no banning yourself or an admin).
  */
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -25,7 +29,22 @@ type User = {
   password: string;
   verified: boolean;
   createdAt: string;
+  role?: 'USER' | 'REVIEWER' | 'ADMIN';
+  bannedAt?: string | null;
+  mutedUntil?: string | null;
 };
+type AuditEntry = {
+  id: string;
+  actor: { id: string; username: string } | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  targetName: string | null;
+  reason: string | null;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+};
+const audit: AuditEntry[] = [];
 type Purpose = 'verify' | 'reset';
 
 const port = Number(process.env.FAKE_API_PORT ?? 3101);
@@ -155,7 +174,115 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 
 function sessionUser(req: IncomingMessage): User | undefined {
   const match = /(?:^|;\s*)__Host-session=([^;]+)/.exec(req.headers.cookie ?? '');
-  return match ? sessions.get(match[1]!) : undefined;
+  const user = match ? sessions.get(match[1]!) : undefined;
+  return user?.bannedAt ? undefined : user;
+}
+
+const toAdminUser = (u: User) => ({
+  id: u.id,
+  username: u.username,
+  role: u.role ?? 'USER',
+  email: u.email,
+  emailVerified: u.verified,
+  signIn: ['PASSWORD'],
+  bannedAt: u.bannedAt ?? null,
+  mutedUntil: u.mutedUntil ?? null,
+  createdAt: u.createdAt,
+});
+
+/** Admin endpoints; undefined when the route isn't one of them. */
+async function adminRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  if (!url.pathname.startsWith('/api/v1/admin/')) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  if (me.role !== 'ADMIN')
+    return (fail(res, 403, 'NOT_ALLOWED', "You don't have access to this."), true);
+  const q = url.searchParams;
+
+  if (req.method === 'GET' && url.pathname === '/api/v1/admin/users') {
+    const text = (q.get('q') ?? '').toLowerCase();
+    const list = [...users.values()]
+      .filter((u) => !text || u.username.toLowerCase().includes(text) || u.email.includes(text))
+      .filter((u) => !q.get('role') || (u.role ?? 'USER') === q.get('role'))
+      .filter((u) => q.get('status') !== 'banned' || u.bannedAt)
+      .reverse();
+    return (send(res, 200, { users: list.map(toAdminUser), nextCursor: null }), true);
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/v1/admin/audit-log') {
+    const entries = audit
+      .filter((e) => !q.get('targetId') || e.targetId === q.get('targetId'))
+      .filter((e) => !q.get('actorId') || e.actor?.id === q.get('actorId'))
+      .filter((e) => !q.get('action') || e.action === q.get('action'))
+      .toReversed();
+    return (send(res, 200, { entries, nextCursor: null }), true);
+  }
+
+  const match = /^\/api\/v1\/admin\/users\/([^/]+)$/.exec(url.pathname);
+  const target = match ? [...users.values()].find((u) => u.id === match[1]) : undefined;
+  if (req.method === 'PATCH' && target) {
+    const body = await readBody(req);
+    const reason = str(body.reason).trim();
+    if (reason.length < 3) {
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { reason: 'Say why, for the audit log.' },
+        }),
+        true
+      );
+    }
+    const log = (action: string, details: Record<string, unknown> | null = null) =>
+      audit.push({
+        id: crypto.randomUUID(),
+        actor: { id: me.id, username: me.username },
+        action,
+        targetType: 'user',
+        targetId: target.id,
+        targetName: target.username,
+        reason,
+        details,
+        createdAt: new Date().toISOString(),
+      });
+    const role = body.role as User['role'] | undefined;
+    if (role && role !== (target.role ?? 'USER')) {
+      const admins = [...users.values()].filter((u) => u.role === 'ADMIN' && !u.bannedAt);
+      if (target.role === 'ADMIN' && admins.length <= 1) {
+        return (
+          fail(
+            res,
+            403,
+            'NOT_ALLOWED',
+            'This is the only admin. Make someone else an admin first.',
+          ),
+          true
+        );
+      }
+      log('user.role', { from: target.role ?? 'USER', to: role });
+      target.role = role;
+    }
+    if (typeof body.banned === 'boolean' && body.banned !== Boolean(target.bannedAt)) {
+      if (body.banned && target.id === me.id) {
+        return (fail(res, 403, 'NOT_ALLOWED', "You can't ban yourself."), true);
+      }
+      if (body.banned && target.role === 'ADMIN') {
+        return (
+          fail(res, 403, 'NOT_ALLOWED', 'Remove their admin role before banning them.'),
+          true
+        );
+      }
+      target.bannedAt = body.banned ? new Date().toISOString() : null;
+      log(body.banned ? 'user.ban' : 'user.unban');
+    }
+    if ('mutedUntil' in body) {
+      const until = body.mutedUntil;
+      if (until === null && target.mutedUntil) log('user.unmute');
+      if (typeof until === 'string') log('user.mute', { until });
+      target.mutedUntil = typeof until === 'string' ? until : null;
+    }
+    return (send(res, 200, toAdminUser(target)), true);
+  }
+  return (fail(res, 404, 'NOT_FOUND', 'No such person.'), true);
 }
 
 function startSession(user: User): string {
@@ -167,7 +294,7 @@ function startSession(user: User): string {
 const toUser = (u: User) => ({
   id: u.id,
   username: u.username,
-  role: 'USER',
+  role: u.role ?? 'USER',
   timeZone: 'Asia/Kolkata',
   createdAt: u.createdAt,
 });
@@ -177,6 +304,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
+    if (await adminRoute(req, res)) return;
     switch (route) {
       case 'GET /readyz':
         return send(res, 200, { status: 'ok', database: 'ok' });
@@ -225,6 +353,7 @@ createServer((req, res) => {
         if (!user || user.password !== str(body.password)) {
           return fail(res, 401, 'WRONG_CREDENTIALS', 'The email or password is wrong.');
         }
+        if (user.bannedAt) return fail(res, 403, 'NOT_ALLOWED', 'This account is banned.');
         return send(res, 200, toUser(user), { 'Set-Cookie': startSession(user) });
       }
 
@@ -374,6 +503,14 @@ createServer((req, res) => {
             'Set-Cookie': startSession(user),
           },
         );
+      }
+
+      case 'POST /__fake/role': {
+        const body = await readBody(req);
+        const user = users.get(str(body.email).toLowerCase());
+        if (!user) return fail(res, 404, 'NOT_FOUND', 'No such person.');
+        user.role = body.role as User['role'];
+        return send(res, 204, undefined);
       }
 
       case 'GET /__fake/links': {
