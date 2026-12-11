@@ -234,6 +234,7 @@ export async function deleteMe(
 export async function findProfile(db: Database, username: string): Promise<Profile | null> {
   const [row] = await db
     .select({
+      id: users.id,
       username: users.username,
       rating: users.rating,
       ratedContests: users.ratedContests,
@@ -247,5 +248,49 @@ export async function findProfile(db: Database, username: string): Promise<Profi
         isNull(users.bannedAt),
       ),
     );
-  return row ? { ...row, createdAt: row.createdAt.toISOString() } : null;
+  if (!row) return null;
+  const [solved, streak] = await Promise.all([solvedCounts(db, row.id), streaks(db, row.id)]);
+  return {
+    username: row.username,
+    rating: row.rating,
+    ratedContests: row.ratedContests,
+    createdAt: row.createdAt.toISOString(),
+    solved,
+    streak,
+  };
+}
+
+async function solvedCounts(db: Database, userId: string): Promise<Profile['solved']> {
+  const result = await db.execute<{ difficulty: string | null; n: number }>(sql`
+    SELECT q.difficulty, count(*)::int AS n
+    FROM solves s JOIN questions q ON q.id = s.question_id
+    WHERE s.user_id = ${userId} AND q.workspace_id IS NULL
+    GROUP BY q.difficulty`);
+  const by = (d: string) => result.rows.find((r) => r.difficulty === d)?.n ?? 0;
+  const easy = by('EASY');
+  const medium = by('MEDIUM');
+  const hard = by('HARD');
+  return { total: easy + medium + hard, easy, medium, hard };
+}
+
+/**
+ * Current and best runs of days with a first solve (docs/prd.md, section 6.7). The current
+ * streak lives until the end of the day after the last counted day, in their time zone.
+ */
+export async function streaks(db: Database, userId: string): Promise<Profile['streak']> {
+  const result = await db.execute<{ current: number | null; best: number | null }>(sql`
+    WITH days AS (
+      SELECT DISTINCT solved_on AS day FROM solves WHERE user_id = ${userId}
+    ), runs AS (
+      SELECT min(day) AS first, max(day) AS last, count(*)::int AS length
+      FROM (SELECT day, day - (row_number() OVER (ORDER BY day))::int AS grp FROM days) d
+      GROUP BY grp
+    ), today AS (
+      SELECT (now() AT TIME ZONE time_zone)::date AS day FROM users WHERE id = ${userId}
+    )
+    SELECT
+      (SELECT length FROM runs, today WHERE runs.last >= today.day - 1 ORDER BY runs.last DESC LIMIT 1) AS current,
+      (SELECT max(length) FROM runs) AS best`);
+  const row = result.rows[0];
+  return { current: row?.current ?? 0, best: row?.best ?? 0 };
 }

@@ -45,6 +45,12 @@ import {
   updateTestBodySchema,
 } from './authoring.js';
 import { errorBodySchema } from './errors.js';
+import {
+  rejudgeResultSchema,
+  submissionIdOnlySchema,
+  systemPatchSchema,
+  systemSchema,
+} from './system.js';
 import { healthSchema, readinessSchema } from './health.js';
 import {
   hintParamsSchema,
@@ -652,6 +658,41 @@ export function buildOpenApiDocument() {
       'Publishes a platform question once nothing is missing',
       { params: questionIdParamsSchema, body: { content: json(reasonBodySchema) } },
       { ...editErrors, 200: authored },
+    ],
+    [
+      'post',
+      '/api/v1/admin/questions/{id}/rejudge',
+      'Judges every submit of the question again on its current tests; original times stay',
+      { params: questionIdParamsSchema, body: { content: json(reasonBodySchema) } },
+      {
+        ...editErrors,
+        200: { description: 'How many were queued', content: json(rejudgeResultSchema) },
+      },
+    ],
+    [
+      'post',
+      '/api/v1/admin/submissions/{id}/rejudge',
+      'Judges one submission again',
+      { params: submissionIdOnlySchema, body: { content: json(reasonBodySchema) } },
+      { ...editErrors, 200: { description: 'Queued', content: json(rejudgeResultSchema) } },
+    ],
+    [
+      'get',
+      '/api/v1/admin/system',
+      'Judges, the queue and recent errors',
+      {},
+      {
+        200: { description: 'Now', content: json(systemSchema) },
+        401: error('NOT_SIGNED_IN'),
+        403: error('NOT_ALLOWED'),
+      },
+    ],
+    [
+      'patch',
+      '/api/v1/admin/system',
+      'Turns a judge on or off',
+      { body: { content: json(systemPatchSchema) } },
+      { ...editErrors, 200: { description: 'Now', content: json(systemSchema) } },
     ],
     [
       'post',

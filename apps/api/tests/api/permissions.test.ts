@@ -73,6 +73,10 @@ const table: Record<string, Who> = {
   'POST /api/v1/review/questions/:id/decision': 'reviewer',
   'POST /api/v1/admin/questions/:id/publish': 'admin',
   'POST /api/v1/admin/questions/:id/archive': 'admin',
+  'POST /api/v1/admin/questions/:id/rejudge': 'admin',
+  'POST /api/v1/admin/submissions/:id/rejudge': 'admin',
+  'GET /api/v1/admin/system': 'admin',
+  'PATCH /api/v1/admin/system': 'admin',
 
   'POST /api/v1/submissions': 'user',
   'GET /api/v1/submissions': 'user',

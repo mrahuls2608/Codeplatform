@@ -1,7 +1,8 @@
-import { and, asc, count, desc, eq, lt, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type {
   createSubmissionBodySchema,
+  submissionListSchema,
   submissionQuerySchema,
   submissionSchema,
   submissionSummarySchema,
@@ -157,7 +158,7 @@ export async function listSubmissions(
   db: Database,
   userId: string,
   query: z.output<typeof submissionQuerySchema>,
-): Promise<{ submissions: Summary[]; nextCursor: string | null }> {
+): Promise<z.infer<typeof submissionListSchema>> {
   const filters: SQL[] = [eq(submissions.userId, userId)];
   if (query.questionId) filters.push(eq(submissions.questionId, query.questionId));
   if (query.attemptId) filters.push(eq(submissions.attemptId, query.attemptId));
@@ -170,9 +171,25 @@ export async function listSubmissions(
     .orderBy(desc(submissions.id))
     .limit(PAGE + 1);
   const page = rows.slice(0, PAGE);
+  const ids = [...new Set(page.map((r) => r.questionId))];
+  const named =
+    ids.length === 0
+      ? []
+      : await db
+          .select({
+            id: questions.id,
+            title: questions.title,
+            // Only a published question has a public page.
+            slug: sql<
+              string | null
+            >`CASE WHEN ${questions.status} = 'PUBLISHED' THEN ${questions.slug} END`,
+          })
+          .from(questions)
+          .where(inArray(questions.id, ids));
   return {
     submissions: page.map(toSummary),
     nextCursor: rows.length > PAGE ? (page.at(-1)?.id ?? null) : null,
+    questions: named,
   };
 }
 

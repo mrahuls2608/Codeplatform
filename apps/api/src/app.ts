@@ -16,7 +16,7 @@ import { authRoutes, loadSession, oauthRoutes, type OAuthProviders } from './mod
 import { healthRoutes } from './modules/health/index.js';
 import { authoringRoutes } from './modules/authoring/index.js';
 import { questionRoutes } from './modules/questions/index.js';
-import { judgeRoutes, submissionRoutes } from './modules/submissions/index.js';
+import { judgeRoutes, operationsRoutes, submissionRoutes } from './modules/submissions/index.js';
 
 export const apiBasePath = '/api/v1';
 
@@ -116,6 +116,7 @@ export function createApp({
   api.use(accountRoutes({ db: database.db }));
   api.use(questionRoutes({ db: database.db }));
   api.use(authoringRoutes({ db: database.db }));
+  api.use(operationsRoutes({ db: database.db }));
   api.use(submissionRoutes({ db: database.db }));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);

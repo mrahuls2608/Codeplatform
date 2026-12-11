@@ -484,15 +484,55 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "solved": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "easy": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "hard": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "easy",
+              "medium",
+              "hard"
+            ]
+          },
+          "streak": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "type": "integer"
+              },
+              "best": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "current",
+              "best"
+            ]
           }
         },
         "required": [
           "username",
           "rating",
           "ratedContests",
-          "createdAt"
+          "createdAt",
+          "solved",
+          "streak"
         ],
-        "description": "What anyone can see about a person (PROF-1 grows it)."
+        "description": "What anyone can see about a person. Never email, code, mock or hiring tests (AC-PROF-1.1)."
       },
       "AdminUserList": {
         "type": "object",
@@ -1624,6 +1664,157 @@
         ],
         "additionalProperties": false
       },
+      "RejudgeResult": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued"
+        ]
+      },
+      "System": {
+        "type": "object",
+        "properties": {
+          "judges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "slots": {
+                  "type": "integer"
+                },
+                "lastSeenAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "online": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "enabled",
+                "slots",
+                "lastSeenAt",
+                "online"
+              ]
+            }
+          },
+          "queue": {
+            "type": "object",
+            "properties": {
+              "waiting": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              },
+              "oldestWaitSeconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "waiting",
+              "running",
+              "oldestWaitSeconds"
+            ]
+          },
+          "lastHour": {
+            "type": "object",
+            "properties": {
+              "judged": {
+                "type": "integer"
+              },
+              "judgeErrors": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "judged",
+              "judgeErrors"
+            ]
+          },
+          "recentErrors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "submissionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "questionTitle": {
+                  "type": "string"
+                },
+                "judgedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "submissionId",
+                "questionTitle",
+                "judgedAt",
+                "note"
+              ]
+            }
+          }
+        },
+        "required": [
+          "judges",
+          "queue",
+          "lastHour",
+          "recentErrors"
+        ]
+      },
+      "SystemPatch": {
+        "type": "object",
+        "properties": {
+          "judgeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "judgeId",
+          "enabled",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
       "SubmissionSummary": {
         "type": "object",
         "properties": {
@@ -1795,11 +1986,38 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "slug"
+              ]
+            }
           }
         },
         "required": [
           "submissions",
-          "nextCursor"
+          "nextCursor",
+          "questions"
         ]
       },
       "Submission": {
@@ -4655,6 +4873,293 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthoredQuestion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: waiting for review, published, or not yours to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/questions/{id}/rejudge": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Judges every submit of the question again on its current tests; original times stay",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many were queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejudgeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: waiting for review, published, or not yours to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/submissions/{id}/rejudge": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Judges one submission again",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejudgeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: waiting for review, published, or not yours to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/system": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Judges, the queue and recent errors",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/System"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Turns a judge on or off",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/System"
                 }
               }
             }

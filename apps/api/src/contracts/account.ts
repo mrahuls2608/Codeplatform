@@ -46,7 +46,20 @@ export const profileSchema = z
     rating: z.number().int().nullable(),
     ratedContests: z.number().int(),
     createdAt: z.iso.datetime(),
+    /** Published questions solved, by difficulty; archived ones still count. */
+    solved: z.object({
+      total: z.number().int(),
+      easy: z.number().int(),
+      medium: z.number().int(),
+      hard: z.number().int(),
+    }),
+    /** Days in a row with a first solve, in the person's time zone (STREAK-1). */
+    streak: z.object({ current: z.number().int(), best: z.number().int() }),
   })
-  .meta({ id: 'Profile', description: 'What anyone can see about a person (PROF-1 grows it).' });
+  .meta({
+    id: 'Profile',
+    description:
+      'What anyone can see about a person. Never email, code, mock or hiring tests (AC-PROF-1.1).',
+  });
 
 export type Profile = z.infer<typeof profileSchema>;

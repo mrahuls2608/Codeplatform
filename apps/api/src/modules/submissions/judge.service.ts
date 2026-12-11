@@ -8,16 +8,14 @@ import type {
   releaseBodySchema,
   resultBodySchema,
 } from '../../contracts/judge.js';
-import type { Database } from '../../db/client.js';
+import type { Database, Transaction } from '../../db/client.js';
 import {
   judgeJobs,
   judges,
   questions,
-  solves,
   submissions,
   submissionTests,
   tests,
-  users,
 } from '../../db/schema/index.js';
 import {
   buildProgram,
@@ -296,28 +294,40 @@ export async function saveResult(
       })
       .where(eq(submissions.id, submissionId));
 
-    if (
-      submission.purpose === 'PRACTICE' &&
-      submission.mode === 'SUBMIT' &&
-      body.verdict === 'ACCEPTED'
-    ) {
-      // The day counts in the person's own time zone, for streaks.
-      await tx
-        .insert(solves)
-        .select(
-          tx
-            .select({
-              userId: users.id,
-              questionId: sql`${submission.questionId}::uuid`.as('question_id'),
-              solvedAt: sql`now()`.as('solved_at'),
-              solvedOn: sql`(now() AT TIME ZONE ${users.timeZone})::date`.as('solved_on'),
-            })
-            .from(users)
-            .where(eq(users.id, submission.userId)),
-        )
-        .onConflictDoNothing();
-    }
+    if (submission.purpose === 'PRACTICE' && submission.mode === 'SUBMIT')
+      await recordSolve(tx, submission.userId, submission.questionId, body.verdict === 'ACCEPTED');
   });
+}
+
+/**
+ * A solve is the earliest accepted practice submit of a question (STREAK-1). It uses the
+ * submission's own time, so a rejudge keeps original times (ADMIN-3); the day is in the
+ * person's time zone. Two accepts finishing at once still make one solve (AC-PROF-1.2).
+ */
+async function recordSolve(tx: Transaction, userId: string, questionId: string, accepted: boolean) {
+  const earliest = sql`
+    SELECT s.user_id, s.question_id, s.received_at,
+           (s.received_at AT TIME ZONE u.time_zone)::date
+    FROM submissions s JOIN users u ON u.id = s.user_id
+    WHERE s.user_id = ${userId} AND s.question_id = ${questionId}
+      AND s.purpose = 'PRACTICE' AND s.mode = 'SUBMIT' AND s.verdict = 'ACCEPTED'
+    ORDER BY s.received_at LIMIT 1`;
+  if (accepted) {
+    // Keeps an existing solve unless this one is earlier (a rejudged older submission).
+    await tx.execute(sql`
+      INSERT INTO solves (user_id, question_id, solved_at, solved_on) ${earliest}
+      ON CONFLICT (user_id, question_id) DO UPDATE
+        SET solved_at = excluded.solved_at, solved_on = excluded.solved_on
+        WHERE excluded.solved_at < solves.solved_at`);
+  } else {
+    // A rejudge may have taken an accept away: start again from what is still accepted.
+    await tx.execute(
+      sql`DELETE FROM solves WHERE user_id = ${userId} AND question_id = ${questionId}`,
+    );
+    await tx.execute(sql`
+      INSERT INTO solves (user_id, question_id, solved_at, solved_on) ${earliest}
+      ON CONFLICT DO NOTHING`);
+  }
 }
 
 /**

@@ -78,6 +78,8 @@ export const submissionListSchema = z
   .object({
     submissions: z.array(submissionSummarySchema),
     nextCursor: z.uuid().nullable(),
+    /** Titles of the questions on this page, so a history can name them. */
+    questions: z.array(z.object({ id: z.uuid(), title: z.string(), slug: z.string().nullable() })),
   })
   .meta({ id: 'SubmissionList' });
 
