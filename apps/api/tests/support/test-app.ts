@@ -1,7 +1,9 @@
-import { afterAll, inject } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, inject } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { errorBodySchema, type ErrorCode } from '../../src/contracts/errors.js';
 import { createDatabase, type DatabaseHandle } from '../../src/db/client.js';
+import { runMigrations } from '../../src/db/migrate.js';
 import { createMemoryMailer } from '../../src/email/mailer.js';
 import { createLogger } from '../../src/logger.js';
 import type { OAuthProviders } from '../../src/modules/auth/index.js';
@@ -16,9 +18,36 @@ export function useTestDatabase(): DatabaseHandle {
   return database;
 }
 
+/**
+ * A fresh, migrated database for one test file, for tests that change
+ * something every file shares, such as who the admins are. Dropped afterwards.
+ */
+export function useOwnTestDatabase(): DatabaseHandle {
+  const sharedUrl = inject('databaseUrl');
+  const name = `own_${randomUUID().replaceAll('-', '')}`;
+  const url = new URL(sharedUrl);
+  url.pathname = `/${name}`;
+  // pg connects lazily, so the pool can exist before the database does.
+  const database = createDatabase({ url: url.toString(), max: 4 });
+  const admin = createDatabase({ url: sharedUrl, max: 1 });
+
+  beforeAll(async () => {
+    await admin.pool.query(`CREATE DATABASE ${name}`);
+    await runMigrations(database.db);
+  });
+  afterAll(async () => {
+    await database.close();
+    await admin.pool.query(`DROP DATABASE IF EXISTS ${name}`);
+    await admin.close();
+  });
+  return database;
+}
+
 /** The real app wired to the test database. */
-export function useTestApp(options: { oauthProviders?: OAuthProviders } = {}) {
-  const database = useTestDatabase();
+export function useTestApp(
+  options: { oauthProviders?: OAuthProviders; ownDatabase?: boolean } = {},
+) {
+  const database = options.ownDatabase ? useOwnTestDatabase() : useTestDatabase();
   const mailer = createMemoryMailer();
   const app = createApp({
     config: { appOrigin: testOrigin, trustProxy: 'loopback' },

@@ -6,7 +6,7 @@ import { buildOpenApiDocument } from './openapi.js';
 describe('OpenAPI document', () => {
   const document = buildOpenApiDocument();
 
-  test('describes the health and account endpoints and the shared Error schema', () => {
+  test('describes the health, account and admin endpoints and the shared Error schema', () => {
     expect(Object.keys(document.paths ?? {})).toEqual([
       '/healthz',
       '/readyz',
@@ -24,6 +24,9 @@ describe('OpenAPI document', () => {
       '/api/v1/auth/oauth/complete',
       '/api/v1/auth/oauth/{provider}',
       '/api/v1/auth/oauth/{provider}/callback',
+      '/api/v1/admin/users',
+      '/api/v1/admin/users/{id}',
+      '/api/v1/admin/audit-log',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

@@ -15,6 +15,14 @@ import {
   userSchema,
   verifyEmailBodySchema,
 } from './auth.js';
+import {
+  adminUserListSchema,
+  adminUserPatchSchema,
+  adminUserQuerySchema,
+  adminUserSchema,
+  auditLogQuerySchema,
+  auditLogSchema,
+} from './admin.js';
 import { errorBodySchema } from './errors.js';
 import { healthSchema, readinessSchema } from './health.js';
 
@@ -257,6 +265,72 @@ export function buildOpenApiDocument() {
         description:
           'Signed in → returnTo; new person → /signup/finish; otherwise → /signin?error=cancelled|expired|failed|no-email|email-in-use|other-account|banned|unavailable|too-many',
       },
+    },
+  });
+
+  const adminErrors = {
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_ALLOWED: not an admin'),
+  };
+  const userIdParam = z.object({ id: z.uuid() });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/users',
+    tags: ['Admin'],
+    summary: 'Search people by username or email, newest first, 25 a page',
+    security: [{ [session.name]: [] }],
+    request: { query: adminUserQuerySchema },
+    responses: {
+      200: { description: 'A page of people', content: json(adminUserListSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...adminErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/users/{id}',
+    tags: ['Admin'],
+    summary: 'One person',
+    security: [{ [session.name]: [] }],
+    request: { params: userIdParam },
+    responses: {
+      200: { description: 'The person', content: json(adminUserSchema) },
+      ...adminErrors,
+      404: error('NOT_FOUND, also for deleted people'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/admin/users/{id}',
+    tags: ['Admin'],
+    summary: 'Change a role, ban or unban, mute or unmute. Each change is in the audit log.',
+    security: [{ [session.name]: [] }],
+    request: { params: userIdParam, body: { content: json(adminUserPatchSchema) } },
+    responses: {
+      200: { description: 'The person after the change', content: json(adminUserSchema) },
+      400: error('VALIDATION_FAILED, for example with no reason'),
+      401: error('NOT_SIGNED_IN'),
+      403: error(
+        'NOT_ALLOWED: not an admin; the only admin stepping down; banning yourself or an admin; a new admin without Google or GitHub',
+      ),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/audit-log',
+    tags: ['Admin'],
+    summary: 'Admin and reviewer actions, newest first, 50 a page',
+    security: [{ [session.name]: [] }],
+    request: { query: auditLogQuerySchema },
+    responses: {
+      200: { description: 'A page of entries', content: json(auditLogSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...adminErrors,
     },
   });
 

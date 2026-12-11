@@ -10,6 +10,7 @@ import { requireSameOrigin } from './http/origin.js';
 import { rateLimit } from './http/rate-limit.js';
 import { requestId } from './http/request-id.js';
 import type { Logger } from './logger.js';
+import { adminRoutes } from './modules/admin/index.js';
 import { authRoutes, loadSession, oauthRoutes, type OAuthProviders } from './modules/auth/index.js';
 import { healthRoutes } from './modules/health/index.js';
 
@@ -106,6 +107,7 @@ export function createApp({
       apiUrl: `${config.appOrigin}${apiBasePath}`,
     }),
   );
+  api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);
 

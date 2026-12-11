@@ -1,3 +1,4 @@
 // Drizzle tables, one file per area. drizzle-kit reads this file.
+export * from './audit.js';
 export * from './rate-limits.js';
 export * from './users.js';
