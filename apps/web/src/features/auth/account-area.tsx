@@ -101,6 +101,8 @@ function AccountMenu({
       items={[
         { type: 'label', label: `Personal · ${username}` },
         { type: 'separator' },
+        { label: 'Profile', onSelect: () => router.push(`/users/${encodeURIComponent(username)}`) },
+        { label: 'Submissions', onSelect: () => router.push('/submissions') },
         { label: 'My questions', onSelect: () => router.push('/my-questions') },
         ...(isReviewer ? [{ label: 'Review', onSelect: () => router.push('/review') }] : []),
         { label: 'Settings', onSelect: () => router.push('/settings') },

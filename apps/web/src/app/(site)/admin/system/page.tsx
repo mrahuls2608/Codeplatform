@@ -1,0 +1,102 @@
+import type { Metadata } from 'next';
+import { formatWhen } from '@/features/admin/labels';
+import { requireAdmin } from '@/features/admin/require-admin';
+import { JudgeSwitch, RejudgeSubmission } from '@/features/admin/system-actions';
+import { serverApi } from '@/features/auth/server-api';
+import { Badge } from '@/ui/badge';
+
+export const metadata: Metadata = { title: 'Judges' };
+
+/** Judges, the queue and recent judge errors (ADMIN-4). */
+export default async function SystemPage() {
+  const me = await requireAdmin();
+  const timeZone = me.user.timeZone;
+  const system = await (await serverApi()).get('/api/v1/admin/system');
+  const stats = [
+    { label: 'Waiting', value: system.queue.waiting },
+    { label: 'Running', value: system.queue.running },
+    {
+      label: 'Oldest wait',
+      value: system.queue.oldestWaitSeconds === null ? '—' : `${system.queue.oldestWaitSeconds} s`,
+    },
+    { label: 'Judged in the last hour', value: system.lastHour.judged },
+    { label: 'Judge errors in the last hour', value: system.lastHour.judgeErrors },
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section aria-labelledby="queue-title" className="flex flex-col gap-3">
+        <h2 id="queue-title" className="text-heading font-semibold">
+          Queue
+        </h2>
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {stats.map((s) => (
+            <div
+              key={s.label}
+              className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-4"
+            >
+              <dt className="text-small text-muted">{s.label}</dt>
+              <dd className="text-heading font-semibold tabular-nums">{s.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section aria-labelledby="judges-title" className="flex flex-col gap-3">
+        <h2 id="judges-title" className="text-heading font-semibold">
+          Judges
+        </h2>
+        {system.judges.length === 0 ? (
+          <p className="rounded-panel border border-line bg-surface p-6 text-muted">
+            No judge has been added yet. See the judge setup guide.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+            {system.judges.map((j) => (
+              <li key={j.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-compact">
+                <span className="font-medium">{j.id}</span>
+                <Badge tone={!j.enabled ? 'neutral' : j.online ? 'success' : 'warning'}>
+                  {!j.enabled ? 'Turned off' : j.online ? 'Online' : 'Not seen'}
+                </Badge>
+                <span className="text-muted">
+                  {j.slots} {j.slots === 1 ? 'slot' : 'slots'}
+                  {j.lastSeenAt && ` · last seen ${formatWhen(j.lastSeenAt, timeZone)}`}
+                </span>
+                <span className="flex-1" />
+                <JudgeSwitch id={j.id} enabled={j.enabled} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="errors-title" className="flex flex-col gap-3">
+        <h2 id="errors-title" className="text-heading font-semibold">
+          Judge errors this week
+        </h2>
+        {system.recentErrors.length === 0 ? (
+          <p className="rounded-panel border border-line bg-surface p-6 text-muted">
+            No judge errors. 🎉
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+            {system.recentErrors.map((e) => (
+              <li
+                key={e.submissionId}
+                className="flex flex-wrap items-center gap-3 px-4 py-3 text-compact"
+              >
+                <span className="font-medium">{e.questionTitle}</span>
+                <span className="text-muted">
+                  {e.note ?? 'No note'}
+                  {e.judgedAt && ` · ${formatWhen(e.judgedAt, timeZone)}`}
+                </span>
+                <span className="flex-1" />
+                <RejudgeSubmission id={e.submissionId} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

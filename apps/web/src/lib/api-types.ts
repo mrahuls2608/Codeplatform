@@ -2682,6 +2682,276 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/questions/{id}/rejudge': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Judges every submit of the question again on its current tests; original times stay */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['Reason'];
+        };
+      };
+      responses: {
+        /** @description How many were queued */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RejudgeResult'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: waiting for review, published, or not yours to change */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/submissions/{id}/rejudge': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Judges one submission again */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['Reason'];
+        };
+      };
+      responses: {
+        /** @description Queued */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RejudgeResult'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: waiting for review, published, or not yours to change */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/system': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Judges, the queue and recent errors */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Now */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['System'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Turns a judge on or off */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SystemPatch'];
+        };
+      };
+      responses: {
+        /** @description Now */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['System'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: waiting for review, published, or not yours to change */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
   '/api/v1/admin/questions/{id}/archive': {
     parameters: {
       query?: never;
@@ -3108,13 +3378,23 @@ export interface components {
       currentPassword?: string;
       newPassword: string;
     };
-    /** @description What anyone can see about a person (PROF-1 grows it). */
+    /** @description What anyone can see about a person. Never email, code, mock or hiring tests (AC-PROF-1.1). */
     Profile: {
       username: string;
       rating: number | null;
       ratedContests: number;
       /** Format: date-time */
       createdAt: string;
+      solved: {
+        total: number;
+        easy: number;
+        medium: number;
+        hard: number;
+      };
+      streak: {
+        current: number;
+        best: number;
+      };
     };
     AdminUserList: {
       users: components['schemas']['AdminUser'][];
@@ -3414,6 +3694,41 @@ export interface components {
     Reason: {
       reason: string;
     };
+    RejudgeResult: {
+      queued: number;
+    };
+    System: {
+      judges: {
+        id: string;
+        enabled: boolean;
+        slots: number;
+        /** Format: date-time */
+        lastSeenAt: string | null;
+        online: boolean;
+      }[];
+      queue: {
+        waiting: number;
+        running: number;
+        oldestWaitSeconds: number | null;
+      };
+      lastHour: {
+        judged: number;
+        judgeErrors: number;
+      };
+      recentErrors: {
+        /** Format: uuid */
+        submissionId: string;
+        questionTitle: string;
+        /** Format: date-time */
+        judgedAt: string | null;
+        note: string | null;
+      }[];
+    };
+    SystemPatch: {
+      judgeId: string;
+      enabled: boolean;
+      reason: string;
+    };
     SubmissionSummary: {
       /** Format: uuid */
       id: string;
@@ -3467,6 +3782,12 @@ export interface components {
       submissions: components['schemas']['SubmissionSummary'][];
       /** Format: uuid */
       nextCursor: string | null;
+      questions: {
+        /** Format: uuid */
+        id: string;
+        title: string;
+        slug: string | null;
+      }[];
     };
     Submission: {
       /** Format: uuid */

@@ -364,6 +364,36 @@ async function adminRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     return (send(res, 200, { entries, nextCursor: null }), true);
   }
 
+  if (url.pathname === '/api/v1/admin/system') {
+    if (req.method === 'PATCH') {
+      const body = await readBody(req);
+      const judge = fakeJudges.find((j) => j.id === body.judgeId);
+      if (!judge) return (fail(res, 404, 'NOT_FOUND', 'No judge has this name.'), true);
+      if (str(body.reason).trim().length < 3)
+        return (
+          fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+            fields: { reason: 'Say why, for the audit log.' },
+          }),
+          true
+        );
+      judge.enabled = body.enabled === true;
+    }
+    return (send(res, 200, systemStatus()), true);
+  }
+  const rejudge = /^\/api\/v1\/admin\/(questions|submissions)\/([^/]+)\/rejudge$/.exec(
+    url.pathname,
+  );
+  if (req.method === 'POST' && rejudge) {
+    const body = await readBody(req);
+    if (str(body.reason).trim().length < 3)
+      return (fail(res, 400, 'VALIDATION_FAILED', 'Say why, for the audit log.'), true);
+    const queued =
+      rejudge[1] === 'questions'
+        ? fakeSubmissions.filter((x) => x.questionId === rejudge[2] && x.mode === 'SUBMIT').length
+        : 1;
+    return (send(res, 200, { queued }), true);
+  }
+
   const match = /^\/api\/v1\/admin\/users\/([^/]+)$/.exec(url.pathname);
   const target = match ? [...users.values()].find((u) => u.id === match[1]) : undefined;
   if (req.method === 'PATCH' && target) {
@@ -574,6 +604,30 @@ function judged(s: FakeSubmission, q: FakeQuestion) {
   };
 }
 
+const fakeJudges = [
+  { id: 'judge-1', enabled: true, slots: 2, online: true },
+  { id: 'judge-2', enabled: true, slots: 1, online: false },
+];
+function systemStatus() {
+  const now = Date.now();
+  return {
+    judges: fakeJudges.map((j) => ({
+      ...j,
+      lastSeenAt: new Date(now - (j.online ? 5_000 : 3_600_000)).toISOString(),
+    })),
+    queue: { waiting: 3, running: 1, oldestWaitSeconds: 42 },
+    lastHour: { judged: 120, judgeErrors: 1 },
+    recentErrors: [
+      {
+        submissionId: '00000000-0000-4000-8000-0000000000e1',
+        questionTitle: 'Add two numbers',
+        judgedAt: new Date(now - 600_000).toISOString(),
+        note: 'No judge finished it after 3 tries',
+      },
+    ],
+  };
+}
+
 /** Questions and submissions; false when the route isn't one of them. */
 async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? '', 'http://fake');
@@ -581,6 +635,29 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
   const me = sessionUser(req);
   const q = url.searchParams;
 
+  const person = /^\/api\/v1\/users\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && person && person[1] !== 'me') {
+    const user = [...users.values()].find(
+      (u) => u.username.toLowerCase() === decodeURIComponent(person[1]!).toLowerCase(),
+    );
+    if (!user || user.bannedAt)
+      return (fail(res, 404, 'NOT_FOUND', "This person doesn't exist."), true);
+    const solved = [...(solvedBy.get(user.id) ?? [])].map((id) =>
+      fakeQuestions.find((x) => x.id === id)!,
+    );
+    const by = (d: string) => solved.filter((x) => x.difficulty === d).length;
+    return (
+      send(res, 200, {
+        username: user.username,
+        rating: null,
+        ratedContests: 0,
+        createdAt: user.createdAt,
+        solved: { total: solved.length, easy: by('EASY'), medium: by('MEDIUM'), hard: by('HARD') },
+        streak: { current: solved.length > 0 ? 1 : 0, best: solved.length > 0 ? 1 : 0 },
+      }),
+      true
+    );
+  }
   if (req.method === 'GET' && path === '/api/v1/topics') {
     const counts = new Map<string, number>();
     for (const question of fakeQuestions)
@@ -681,7 +758,10 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
           ),
         ),
       );
-    return (send(res, 200, { submissions: list, nextCursor: null }), true);
+    const named = fakeQuestions
+      .filter((x) => list.some((s) => s.questionId === x.id))
+      .map((x) => ({ id: x.id, title: x.title, slug: x.slug }));
+    return (send(res, 200, { submissions: list, nextCursor: null, questions: named }), true);
   }
   const one = /^\/api\/v1\/submissions\/([^/]+)$/.exec(path);
   const s = one && fakeSubmissions.find((x) => x.id === one[1] && x.userId === me.id);

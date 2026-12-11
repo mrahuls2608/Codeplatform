@@ -20,6 +20,7 @@ import { Field } from '@/ui/field';
 import { Notice } from '@/ui/notice';
 import { TextArea } from '@/ui/text-area';
 import { TextInput } from '@/ui/text-input';
+import { RejudgeQuestion } from '@/features/admin/system-actions';
 import { useToast } from '@/ui/toast';
 import {
   decisionLabels,
@@ -187,6 +188,9 @@ function StatusBar({ q, setQ, isAdmin, isAuthor }: Part & { isAdmin: boolean; is
           >
             Delete
           </Button>
+        )}
+        {isAdmin && q.type === 'CODING' && ['PUBLISHED', 'ARCHIVED'].includes(q.status) && (
+          <RejudgeQuestion id={q.id} title={q.title} />
         )}
         {isAdmin && q.status === 'PUBLISHED' && (
           <Button
