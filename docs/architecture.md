@@ -157,6 +157,10 @@ flowchart LR
 - No marker means the function never returned, so the verdict is `RUNTIME_ERROR`.
 - The expected value stays in the judge process and never enters the sandbox.
 - In C, a list parameter is a pointer plus a size, and a returned list sets its size through a pointer. The starter code shows this with a comment.
+- The result after the marker uses the same format as the input, so the judge needs one small reader. `bool` is written `1` or `0` both ways, and `double` as the shortest text that reads back as the same number.
+- Python, JavaScript and TypeScript check the returned type before printing it (a `float` returned for an `int` is a runtime error with a clear message), so a loosely typed answer can't pass by accident.
+- Names: Python uses `snake_case` for the function and its parameters; every other language uses the signature's `camelCase`. Java and C++ put the function in `class Solution`.
+- `tests/harness` in the API compiles every type in every language with the real compilers and checks the value comes back unchanged. CI runs it on each push.
 
 ### Languages
 
