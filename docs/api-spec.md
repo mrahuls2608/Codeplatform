@@ -56,8 +56,10 @@ Last updated: 2026-12-08. Base path: `/api/v1`. The final OpenAPI file, `apps/ap
 | `POST /auth/emails/resend` | User | `{ email }` |
 | `POST /auth/password/forgot` | Public | `{ email }` → always 202 |
 | `POST /auth/password/reset` | Public | `{ token, password }` |
-| `PATCH /users/me` | User | Username, time zone, primary email |
-| `DELETE /users/me` | User | Needs the password or a recent provider sign-in |
+| `POST /auth/password/change` | User | `{ currentPassword?, newPassword }`; a first password for Google or GitHub accounts needs a recent sign-in; other sessions end |
+| `DELETE /auth/emails/:email` | User | Removes an extra address; never the main one |
+| `PATCH /users/me` | User | `{ username?, timeZone?, primaryEmail? }`; the main email must be verified |
+| `DELETE /users/me` | User | `{ confirmUsername, password? }`: the password, or a sign-in from the last 15 minutes without one |
 | `GET /users/:username` | Public | Public profile |
 
 Rules for sign-up and sign-in:
@@ -81,6 +83,15 @@ Email links:
 | Extra addresses | Up to 5 per person |
 | Forgot password | Always `202`, sent before any lookup; at most 3 reset emails an hour to one address; none for admins, banned or deleted people |
 | Reset | Ends every session, marks that address verified, returns `204` |
+
+Deleting an account (AUTH-6):
+
+| Rule | Value |
+| --- | --- |
+| What goes | Emails, password, Google and GitHub links, sessions, links in flight. Later phases add code and answers. |
+| What stays | The `users` row, renamed `deleted-` and 12 hex digits, so leaderboards keep the score under an anonymous name (AC-AUTH-6.1) |
+| Refused | Admins (another admin removes the role first); owners of contest or company accounts once phase 5 adds them (`409 OWNS_WORKSPACE`, AC-AUTH-6.2) |
+| Afterwards | The email and username are free to register again |
 
 ## 3. Contest and company accounts
 

@@ -90,7 +90,8 @@ CREATE TABLE oauth_signups (
 CREATE TABLE sessions (
   token_hash bytea PRIMARY KEY,
   user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
-  expires_at timestamptz NOT NULL
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()  -- the sign-in time, for "recent sign-in" checks
 );
 CREATE INDEX sessions_user_idx ON sessions (user_id);
 

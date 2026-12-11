@@ -171,7 +171,7 @@ The steps of an ownership transfer: confirmed by owner, accepted by new owner, a
 | Phase | Components |
 | --- | --- |
 | 0 ✅ | Button, Field, TextInput, Badge, Notice, Dialog, Menu, Tabs, Toast. Built in `apps/web/src/ui`; every state is on `/design/components`. |
-| 2 ✅ | Account parts in `apps/web/src/features/auth`: SignInForm, SignUpForm, PasswordInput, AccountArea (Sign in and Sign up, or the account menu), ForgotPasswordForm, ResetPasswordForm, VerifyEmail, VerifyBanner, ResendButton, OAuthButtons and FinishSignupForm. Select and TextArea in `apps/web/src/ui`. Admin parts in `apps/web/src/features/admin`: AdminNav and ManageUserDialog (role, ban, mute and a reason). |
+| 2 ✅ | Account parts in `apps/web/src/features/auth`: SignInForm, SignUpForm, PasswordInput, AccountArea (Sign in and Sign up, or the account menu), ForgotPasswordForm, ResetPasswordForm, VerifyEmail, VerifyBanner, ResendButton, OAuthButtons and FinishSignupForm. Select and TextArea in `apps/web/src/ui`. Admin parts in `apps/web/src/features/admin`: AdminNav and ManageUserDialog (role, ban, mute and a reason). Settings parts in `apps/web/src/features/settings`: ProfileForm, EmailsPanel, PasswordForm and DeleteAccount. |
 | 3 | DataTable, Markdown, CodeEditor, SplitPane, QuestionView, RunBar, SubmissionResult, QuestionEditor, StreakSummary |
 | 4 | TestBar, TestTimer, McqQuestion, QuestionNavigator |
 | 5 | AccountSwitcher, Countdown, Leaderboard, PublishChecklist, RatingSummary, TransferStatus |

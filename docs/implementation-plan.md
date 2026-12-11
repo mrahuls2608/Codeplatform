@@ -70,6 +70,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 | 2.4 Roles, bans, audit log, permission test table | M | ADMIN-2, ADMIN-5 |
 | 2.5 Settings and account deletion | M | AUTH-6 |
 
+✅ Phase 2 is built: the account pages, the API and their tests are on `main`. AC-AUTH-6.2 (owners) waits for phase 5.
+
 **Done when:** every AUTH criterion passes, except the one about owning an organization, which comes in phase 5.
 
 ### Phase 3: Global questions
