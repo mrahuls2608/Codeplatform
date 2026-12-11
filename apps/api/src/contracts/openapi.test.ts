@@ -53,6 +53,14 @@ describe('OpenAPI document', () => {
       '/api/v1/admin/questions/{id}/archive',
       '/api/v1/submissions',
       '/api/v1/submissions/{id}',
+      '/api/v1/mock-tests/check',
+      '/api/v1/mock-tests',
+      '/api/v1/attempts/{id}',
+      '/api/v1/attempts/{id}/answers/{questionId}',
+      '/api/v1/attempts/{id}/activity',
+      '/api/v1/attempts/{id}/finish',
+      '/api/v1/attempts/{id}/report',
+      '/api/v1/attempts/{id}/notes',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

@@ -9,6 +9,7 @@ import type {
 } from '../../contracts/submissions.js';
 import type { Database } from '../../db/client.js';
 import {
+  attemptQuestions,
   judgeJobs,
   questions,
   submissions,
@@ -17,6 +18,7 @@ import {
 } from '../../db/schema/index.js';
 import { AppError } from '../../http/errors.js';
 import { databaseError, type SessionUser } from '../auth/index.js';
+import { beingTested, openAttempt } from '../mock/mock.service.js';
 
 type CreateBody = z.output<typeof createSubmissionBodySchema>;
 type Summary = z.infer<typeof submissionSummarySchema>;
@@ -84,7 +86,7 @@ function replay(row: Row, body: CreateBody): { created: false; submission: Summa
 
 /**
  * Saves a Run or Submit and queues it, in one transaction (JUDGE-8). Practice needs a
- * published coding question. Attempts (mock tests, contests, hiring) arrive in phase 4.
+ * published coding question; a mock test needs the question to be in the running test.
  */
 export async function createSubmission(
   db: Database,
@@ -95,15 +97,38 @@ export async function createSubmission(
   const existing = await byKey(db, user.id, idempotencyKey);
   if (existing) return replay(existing, body);
 
-  if (body.attemptId !== null) throw new AppError('NOT_FOUND', "This attempt doesn't exist.");
-
   const [question] = await db.select().from(questions).where(eq(questions.id, body.questionId));
-  const purpose = body.reference ? 'REFERENCE' : 'PRACTICE';
   if (question?.type !== 'CODING') throw new AppError('NOT_FOUND', "This question doesn't exist.");
-  if (purpose === 'REFERENCE' ? !canEdit(user, question) : question.status !== 'PUBLISHED')
-    throw purpose === 'REFERENCE'
-      ? new AppError('NOT_ALLOWED', 'Only editors of this question can send a reference solution.')
-      : new AppError('NOT_FOUND', "This question doesn't exist.");
+
+  let purpose: 'PRACTICE' | 'REFERENCE' | 'MOCK';
+  if (body.attemptId !== null) {
+    // Inside a test: only its own questions, and only before it ends (AC-MOCK-3.2).
+    const attempt = await openAttempt(db, user.id, body.attemptId);
+    if (attempt.kind !== 'MOCK') throw new AppError('NOT_FOUND', "This attempt doesn't exist.");
+    const inTest = await db.$count(
+      attemptQuestions,
+      and(eq(attemptQuestions.attemptId, attempt.id), eq(attemptQuestions.questionId, question.id)),
+    );
+    if (inTest === 0) throw new AppError('NOT_FOUND', 'This question is not in the test.');
+    purpose = 'MOCK';
+  } else if (body.reference) {
+    if (!canEdit(user, question))
+      throw new AppError(
+        'NOT_ALLOWED',
+        'Only editors of this question can send a reference solution.',
+      );
+    purpose = 'REFERENCE';
+  } else {
+    if (question.status !== 'PUBLISHED')
+      throw new AppError('NOT_FOUND', "This question doesn't exist.");
+    // Practising a question you are being tested on would leak it (PRAC-4).
+    if (await beingTested(db, user.id, question.id))
+      throw new AppError(
+        'BEING_TESTED',
+        'You are in a test with this question. Use the test screen.',
+      );
+    purpose = 'PRACTICE';
+  }
 
   const testFilter =
     body.mode === 'RUN'
@@ -126,7 +151,7 @@ export async function createSubmission(
         .values({
           userId: user.id,
           questionId: question.id,
-          attemptId: null,
+          attemptId: body.attemptId,
           purpose,
           mode: body.mode,
           language: body.language,

@@ -9,6 +9,7 @@ import type { Database } from '../../db/client.js';
 import { questions, solves, tests } from '../../db/schema/index.js';
 import { languages, signatureSchema, starterCode } from '../../harness/index.js';
 import { AppError } from '../../http/errors.js';
+import { beingTested } from '../mock/mock.service.js';
 
 const PAGE_SIZE = 50;
 
@@ -94,7 +95,15 @@ export async function findQuestion(
   userId: string | null,
   slug: string,
 ): Promise<z.infer<typeof questionDetailSchema>> {
-  const question = await publishedBySlug(db, slug);
+  return codingDetail(db, userId, await publishedBySlug(db, slug));
+}
+
+/** The coding screen's view of one question; mock tests use it too. */
+export async function codingDetail(
+  db: Database,
+  userId: string | null,
+  question: typeof questions.$inferSelect,
+): Promise<z.infer<typeof questionDetailSchema>> {
   const signature = signatureSchema.parse(question.signature);
   const samples = await db
     .select({ args: tests.args, expected: tests.expected, explanation: tests.explanation })
@@ -129,19 +138,24 @@ export async function findQuestion(
   };
 }
 
-/**
- * Hints and the solution. Phase 4 adds the check that refuses them while the person is
- * being tested on the question (AC-PRAC-4.2).
- */
-export async function findHint(db: Database, slug: string, number: number) {
+/** Refused while the person is in a test that includes the question (AC-PRAC-4.2). */
+async function notWhileTested(db: Database, userId: string, questionId: string) {
+  if (await beingTested(db, userId, questionId))
+    throw new AppError('BEING_TESTED', 'Hints and solutions open when your test ends.');
+}
+
+/** Hints, one at a time (PRAC-4). */
+export async function findHint(db: Database, userId: string, slug: string, number: number) {
   const question = await publishedBySlug(db, slug);
+  await notWhileTested(db, userId, question.id);
   const text = question.hints[number - 1];
   if (text === undefined) throw new AppError('NOT_FOUND', "This hint doesn't exist.");
   return { number, of: question.hints.length, text };
 }
 
-export async function findSolution(db: Database, slug: string) {
+export async function findSolution(db: Database, userId: string, slug: string) {
   const question = await publishedBySlug(db, slug);
+  await notWhileTested(db, userId, question.id);
   if (!question.solution) throw new AppError('NOT_FOUND', 'This question has no written solution.');
   return { text: question.solution };
 }

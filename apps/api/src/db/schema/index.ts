@@ -4,3 +4,4 @@ export * from './rate-limits.js';
 export * from './users.js';
 export * from './judging.js';
 export * from './questions.js';
+export * from './attempts.js';

@@ -57,6 +57,13 @@
       "when": 1797026445180,
       "tag": "0007_create_mcq_options_and_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797029192857,
+      "tag": "0008_create_attempts",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { attempts } from './attempts.js';
 import { questions } from './questions.js';
 import { jsonValue } from './json-value.js';
 import { users } from './users.js';
@@ -44,10 +45,7 @@ export const verdicts = [
 ] as const;
 export type Verdict = (typeof verdicts)[number];
 
-/**
- * Every Run and Submit (docs/data-model.md, section 4). `attempt_id` gets its foreign
- * key when attempts arrive in phase 4.
- */
+/** Every Run and Submit (docs/data-model.md, section 4). */
 export const submissions = pgTable(
   'submissions',
   {
@@ -60,7 +58,7 @@ export const submissions = pgTable(
     questionId: uuid()
       .notNull()
       .references(() => questions.id),
-    attemptId: uuid(),
+    attemptId: uuid().references(() => attempts.id, { onDelete: 'cascade' }),
     purpose: text({ enum: submissionPurposes }).notNull(),
     mode: text({ enum: submissionModes }).notNull(),
     language: text({ enum: submissionLanguages }).notNull(),

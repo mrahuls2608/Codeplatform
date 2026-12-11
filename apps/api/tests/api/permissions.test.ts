@@ -82,6 +82,16 @@ const table: Record<string, Who> = {
   'GET /api/v1/submissions': 'user',
   'GET /api/v1/submissions/:id': 'user',
 
+  'POST /api/v1/mock-tests/check': 'user',
+  'POST /api/v1/mock-tests': 'user',
+  'GET /api/v1/mock-tests': 'user',
+  'GET /api/v1/attempts/:id': 'user',
+  'PUT /api/v1/attempts/:id/answers/:questionId': 'user',
+  'POST /api/v1/attempts/:id/activity': 'user',
+  'POST /api/v1/attempts/:id/finish': 'user',
+  'GET /api/v1/attempts/:id/report': 'user',
+  'PATCH /api/v1/attempts/:id/notes': 'user',
+
   'POST /api/v1/internal/judge/claim': 'judge',
   'GET /api/v1/internal/judge/questions/:id/tests': 'judge',
   'POST /api/v1/internal/judge/jobs/:submissionId/heartbeat': 'judge',
@@ -145,7 +155,8 @@ describe('permission table', () => {
       .replace(':email', 'nobody%40example.com')
       .replace(':username', 'nobody')
       .replace(':slug', 'no-such-question')
-      .replace(':number', '1');
+      .replace(':number', '1')
+      .replace(':questionId', randomUUID());
 
   test.each(Object.entries(table))('%s is for %s', async (route, who) => {
     const [method, path] = route.split(' ') as [string, string];

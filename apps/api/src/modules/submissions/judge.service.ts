@@ -294,13 +294,17 @@ export async function saveResult(
       })
       .where(eq(submissions.id, submissionId));
 
-    if (submission.purpose === 'PRACTICE' && submission.mode === 'SUBMIT')
+    if (
+      (submission.purpose === 'PRACTICE' || submission.purpose === 'MOCK') &&
+      submission.mode === 'SUBMIT'
+    )
       await recordSolve(tx, submission.userId, submission.questionId, body.verdict === 'ACCEPTED');
   });
 }
 
 /**
- * A solve is the earliest accepted practice submit of a question (STREAK-1). It uses the
+ * A solve is the earliest accepted practice or mock-test submit of a question (STREAK-1,
+ * PRD 6.7). It uses the
  * submission's own time, so a rejudge keeps original times (ADMIN-3); the day is in the
  * person's time zone. Two accepts finishing at once still make one solve (AC-PROF-1.2).
  */
@@ -310,7 +314,7 @@ async function recordSolve(tx: Transaction, userId: string, questionId: string, 
            (s.received_at AT TIME ZONE u.time_zone)::date
     FROM submissions s JOIN users u ON u.id = s.user_id
     WHERE s.user_id = ${userId} AND s.question_id = ${questionId}
-      AND s.purpose = 'PRACTICE' AND s.mode = 'SUBMIT' AND s.verdict = 'ACCEPTED'
+      AND s.purpose IN ('PRACTICE', 'MOCK') AND s.mode = 'SUBMIT' AND s.verdict = 'ACCEPTED'
     ORDER BY s.received_at LIMIT 1`;
   if (accepted) {
     // Keeps an existing solve unless this one is earlier (a rejudged older submission).

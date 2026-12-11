@@ -7,7 +7,7 @@ import {
 import type { Database } from '../../db/client.js';
 import { AppError } from '../../http/errors.js';
 import { validate } from '../../http/validate.js';
-import { requireUser } from '../auth/index.js';
+import { currentUser, requireUser } from '../auth/index.js';
 import {
   findHint,
   findQuestion,
@@ -42,11 +42,11 @@ export function questionRoutes({ db }: { db: Database }): Router {
   router.get('/questions/:slug/hints/:number', requireUser, async (req, res) => {
     const parsed = hintParamsSchema.safeParse(req.params);
     if (!parsed.success) throw new AppError('NOT_FOUND', "This hint doesn't exist.");
-    res.json(await findHint(db, parsed.data.slug, parsed.data.number));
+    res.json(await findHint(db, currentUser(req).id, parsed.data.slug, parsed.data.number));
   });
 
   router.get('/questions/:slug/solution', requireUser, async (req, res) => {
-    res.json(await findSolution(db, slugOf(req.params)));
+    res.json(await findSolution(db, currentUser(req).id, slugOf(req.params)));
   });
 
   return router;

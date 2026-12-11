@@ -15,6 +15,7 @@ import { adminRoutes } from './modules/admin/index.js';
 import { authRoutes, loadSession, oauthRoutes, type OAuthProviders } from './modules/auth/index.js';
 import { healthRoutes } from './modules/health/index.js';
 import { authoringRoutes } from './modules/authoring/index.js';
+import { mockRoutes } from './modules/mock/index.js';
 import { questionRoutes } from './modules/questions/index.js';
 import { judgeRoutes, operationsRoutes, submissionRoutes } from './modules/submissions/index.js';
 
@@ -118,6 +119,7 @@ export function createApp({
   api.use(authoringRoutes({ db: database.db }));
   api.use(operationsRoutes({ db: database.db }));
   api.use(submissionRoutes({ db: database.db }));
+  api.use(mockRoutes({ db: database.db }));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);

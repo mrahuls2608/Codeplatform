@@ -44,6 +44,17 @@ import {
   updateQuestionBodySchema,
   updateTestBodySchema,
 } from './authoring.js';
+import {
+  activityBodySchema,
+  answerBodySchema,
+  answerParamsSchema,
+  attemptSchema,
+  mockCheckSchema,
+  mockListSchema,
+  mockSettingsSchema,
+  notesBodySchema,
+  reportSchema,
+} from './mock.js';
 import { errorBodySchema } from './errors.js';
 import {
   rejudgeResultSchema,
@@ -768,6 +779,110 @@ export function buildOpenApiDocument() {
       404: error('NOT_FOUND'),
     },
   });
+
+  const attemptParams = z.object({ id: z.uuid() });
+  const mockErrors = {
+    401: error('NOT_SIGNED_IN'),
+    404: error('NOT_FOUND: not yours, or no such test'),
+  };
+  const over = error('ATTEMPT_FINISHED: the test has ended');
+  const mock: [
+    'get' | 'post' | 'patch' | 'put',
+    string,
+    string,
+    Record<string, unknown>,
+    Record<number, unknown>,
+  ][] = [
+    [
+      'post',
+      '/api/v1/mock-tests/check',
+      'How many questions match these choices',
+      { body: { content: json(mockSettingsSchema) } },
+      {
+        200: { description: 'Counts', content: json(mockCheckSchema) },
+        400: error('VALIDATION_FAILED'),
+        ...mockErrors,
+      },
+    ],
+    [
+      'post',
+      '/api/v1/mock-tests',
+      'Chooses the questions and starts the clock (MOCK-1, MOCK-2)',
+      { body: { content: json(mockSettingsSchema) } },
+      {
+        201: { description: 'The running test', content: json(attemptSchema) },
+        400: error('VALIDATION_FAILED'),
+        401: error('NOT_SIGNED_IN'),
+        409: error('NOT_ENOUGH_QUESTIONS or MOCK_RUNNING'),
+      },
+    ],
+    [
+      'get',
+      '/api/v1/mock-tests',
+      'Your mock tests with scores, newest first (MOCK-5)',
+      {},
+      {
+        200: { description: 'History', content: json(mockListSchema) },
+        401: error('NOT_SIGNED_IN'),
+      },
+    ],
+    [
+      'get',
+      '/api/v1/attempts/{id}',
+      'Questions without answers, saved choices, deadline and server time',
+      { params: attemptParams },
+      { 200: { description: 'The test', content: json(attemptSchema) }, ...mockErrors },
+    ],
+    [
+      'put',
+      '/api/v1/attempts/{id}/answers/{questionId}',
+      'Saves an MCQ choice',
+      { params: answerParamsSchema, body: { content: json(answerBodySchema) } },
+      { 204: { description: 'Saved' }, 400: error('VALIDATION_FAILED'), ...mockErrors, 409: over },
+    ],
+    [
+      'post',
+      '/api/v1/attempts/{id}/activity',
+      'Adds time spent on a question',
+      { params: attemptParams, body: { content: json(activityBodySchema) } },
+      { 204: { description: 'Added' }, 400: error('VALIDATION_FAILED'), ...mockErrors, 409: over },
+    ],
+    [
+      'post',
+      '/api/v1/attempts/{id}/finish',
+      'Ends the test now',
+      { params: attemptParams },
+      { 200: { description: 'The ended test', content: json(attemptSchema) }, ...mockErrors },
+    ],
+    [
+      'get',
+      '/api/v1/attempts/{id}/report',
+      'Score, time, attempts and MCQ answers, after the end (MOCK-4)',
+      { params: attemptParams },
+      {
+        200: { description: 'The report', content: json(reportSchema) },
+        ...mockErrors,
+        403: error('NOT_ALLOWED: the test is still running'),
+      },
+    ],
+    [
+      'patch',
+      '/api/v1/attempts/{id}/notes',
+      'Saves your notes on a mock test',
+      { params: attemptParams, body: { content: json(notesBodySchema) } },
+      { 204: { description: 'Saved' }, 400: error('VALIDATION_FAILED'), ...mockErrors },
+    ],
+  ];
+  for (const [method, path, summary, request, responses] of mock)
+    registry.registerPath({
+      method,
+      path,
+      tags: ['Mock tests'],
+      summary,
+      security: signedIn,
+      request,
+      responses,
+    } as Parameters<typeof registry.registerPath>[0]);
 
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',
