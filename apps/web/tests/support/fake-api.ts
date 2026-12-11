@@ -21,6 +21,11 @@
  * Admin pages: `POST /__fake/role` with {"email","role"} sets a role, as the
  * set-role command does on a real server. The admin endpoints keep the main
  * rules (a reason, the last admin, no banning yourself or an admin).
+ *
+ * Questions: two published questions, `add-two-numbers` (with hints and a
+ * solution) and `longest-word`. Submissions are judged at once by a pretend
+ * judge: code containing WRONG gets Wrong answer, SYNTAX a compile error,
+ * anything else Accepted. The first poll says Running, the next one Done.
  */
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -439,6 +444,261 @@ const toUser = (u: User) => ({
   createdAt: u.createdAt,
 });
 
+type FakeQuestion = {
+  id: string;
+  slug: string;
+  title: string;
+  difficulty: 'EASY' | 'MEDIUM' | 'HARD';
+  topics: string[];
+  statement: string;
+  params: { name: string; type: string }[];
+  returns: string;
+  samples: { args: unknown[]; expected: unknown; explanation: string | null }[];
+  hints: string[];
+  solution: string | null;
+};
+const fakeQuestions: FakeQuestion[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000001',
+    slug: 'add-two-numbers',
+    title: 'Add Two Numbers',
+    difficulty: 'EASY',
+    topics: ['math'],
+    statement: 'Return **a + b**.\n\n<img src=x onerror="alert(1)"> is shown as text.',
+    params: [
+      { name: 'a', type: 'int' },
+      { name: 'b', type: 'int' },
+    ],
+    returns: 'int',
+    samples: [
+      { args: [1, 2], expected: 3, explanation: '1 + 2 = 3' },
+      { args: [-1, 1], expected: 0, explanation: null },
+    ],
+    hints: ['Use the plus sign.', 'Really, just a + b.'],
+    solution: 'Return `a + b`.',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000002',
+    slug: 'longest-word',
+    title: 'Longest Word',
+    difficulty: 'MEDIUM',
+    topics: ['strings', 'arrays'],
+    statement: 'Return the longest word.',
+    params: [{ name: 'words', type: 'string[]' }],
+    returns: 'string',
+    samples: [{ args: [['a', 'abc']], expected: 'abc', explanation: null }],
+    hints: [],
+    solution: null,
+  },
+];
+const solvedBy = new Map<string, Set<string>>();
+type FakeSubmission = {
+  id: string;
+  userId: string;
+  questionId: string;
+  mode: 'RUN' | 'SUBMIT';
+  language: string;
+  code: string;
+  receivedAt: string;
+  polls: number;
+};
+const fakeSubmissions: FakeSubmission[] = [];
+
+/** A submission without its code and results, as lists show it. */
+function summarize(full: ReturnType<typeof judged>) {
+  const summary: Partial<ReturnType<typeof judged>> = { ...full };
+  delete summary.code;
+  delete summary.compileOutput;
+  delete summary.tests;
+  return summary;
+}
+
+const starter = (q: FakeQuestion) => {
+  const names = q.params.map((p) => p.name).join(', ');
+  return {
+    C: `int ${q.slug.replaceAll('-', '_')}(/* ${names} */) {\n    \n}\n`,
+    CPP: `class Solution {\npublic:\n    // ${names}\n};\n`,
+    JAVA: `class Solution {\n    // ${names}\n}\n`,
+    PYTHON: `def solve(${names}):\n    pass\n`,
+    JAVASCRIPT: `function solve(${names}) {\n}\n`,
+    TYPESCRIPT: `function solve(${names}) {\n}\n`,
+  };
+};
+
+function judged(s: FakeSubmission, q: FakeQuestion) {
+  const done = s.polls >= 1;
+  const verdict = !done
+    ? null
+    : s.code.includes('SYNTAX')
+      ? 'COMPILE_ERROR'
+      : s.code.includes('WRONG')
+        ? 'WRONG_ANSWER'
+        : 'ACCEPTED';
+  const tests =
+    !done || verdict === 'COMPILE_ERROR'
+      ? []
+      : [
+          ...q.samples.map((sample, i) => ({
+            position: i + 1,
+            isSample: true,
+            verdict: verdict === 'WRONG_ANSWER' && i === 0 ? 'WRONG_ANSWER' : 'ACCEPTED',
+            timeMs: 4,
+            args: sample.args,
+            expected: sample.expected,
+            returned: verdict === 'WRONG_ANSWER' && i === 0 ? 42 : sample.expected,
+            printed: i === 0 ? 'debug line\n' : null,
+            errorText: null,
+          })),
+          ...(s.mode === 'SUBMIT' && verdict === 'ACCEPTED'
+            ? [{ position: q.samples.length + 1, isSample: false, verdict: 'ACCEPTED', timeMs: 5 }]
+            : []),
+        ];
+  const total = s.mode === 'RUN' ? q.samples.length : q.samples.length + 1;
+  return {
+    id: s.id,
+    questionId: s.questionId,
+    attemptId: null,
+    mode: s.mode,
+    language: s.language,
+    status: done ? 'DONE' : 'RUNNING',
+    verdict,
+    testsPassed: tests.filter((t) => t.verdict === 'ACCEPTED').length,
+    testsTotal: total,
+    timeMs: done ? 5 : null,
+    memoryKb: done ? 8192 : null,
+    receivedAt: s.receivedAt,
+    judgedAt: done ? s.receivedAt : null,
+    code: s.code,
+    compileOutput: verdict === 'COMPILE_ERROR' ? 'main.py:1: SyntaxError: invalid syntax' : null,
+    tests,
+  };
+}
+
+/** Questions and submissions; false when the route isn't one of them. */
+async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const path = url.pathname;
+  const me = sessionUser(req);
+  const q = url.searchParams;
+
+  if (req.method === 'GET' && path === '/api/v1/topics') {
+    const counts = new Map<string, number>();
+    for (const question of fakeQuestions)
+      for (const t of question.topics) counts.set(t, (counts.get(t) ?? 0) + 1);
+    const topics = [...counts].sort().map(([topic, count]) => ({ topic, count }));
+    return (send(res, 200, { topics }), true);
+  }
+  if (req.method === 'GET' && path === '/api/v1/questions') {
+    const solved = me ? (solvedBy.get(me.id) ?? new Set()) : null;
+    const text = (q.get('q') ?? '').toLowerCase();
+    const list = fakeQuestions
+      .filter((x) => !text || x.title.toLowerCase().includes(text))
+      .filter((x) => !q.get('difficulty') || x.difficulty === q.get('difficulty'))
+      .filter((x) => !q.get('topic') || x.topics.includes(q.get('topic')!))
+      .filter(
+        (x) => !solved || !q.get('solved') || solved.has(x.id) === (q.get('solved') === 'yes'),
+      )
+      .map((x) => ({
+        id: x.id,
+        slug: x.slug,
+        title: x.title,
+        difficulty: x.difficulty,
+        topics: x.topics,
+        solved: solved ? solved.has(x.id) : null,
+      }));
+    return (send(res, 200, { questions: list, total: list.length, page: 1, pageSize: 50 }), true);
+  }
+  const detail = /^\/api\/v1\/questions\/([a-z0-9-]+)(?:\/(hints)\/(\d+)|\/(solution))?$/.exec(
+    path,
+  );
+  if (req.method === 'GET' && detail) {
+    const question = fakeQuestions.find((x) => x.slug === detail[1]);
+    if (!question) return (fail(res, 404, 'NOT_FOUND', "This question doesn't exist."), true);
+    if ((detail[2] || detail[4]) && !me)
+      return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    if (detail[2]) {
+      const n = Number(detail[3]);
+      const text = question.hints[n - 1];
+      if (!text) return (fail(res, 404, 'NOT_FOUND', "This hint doesn't exist."), true);
+      return (send(res, 200, { number: n, of: question.hints.length, text }), true);
+    }
+    if (detail[4]) {
+      if (!question.solution) return (fail(res, 404, 'NOT_FOUND', 'No solution.'), true);
+      return (send(res, 200, { text: question.solution }), true);
+    }
+    return (
+      send(res, 200, {
+        id: question.id,
+        slug: question.slug,
+        title: question.title,
+        difficulty: question.difficulty,
+        topics: question.topics,
+        solved: me ? (solvedBy.get(me.id)?.has(question.id) ?? false) : null,
+        statement: question.statement,
+        signature: { name: 'solve', params: question.params, returns: question.returns },
+        samples: question.samples,
+        starterCode: starter(question),
+        timeLimitMs: 2000,
+        memoryLimitMb: 256,
+        compare: 'EXACT',
+        hintCount: question.hints.length,
+        hasSolution: question.solution !== null,
+      }),
+      true
+    );
+  }
+
+  if (!path.startsWith('/api/v1/submissions')) return false;
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  if (req.method === 'POST' && path === '/api/v1/submissions') {
+    const body = await readBody(req);
+    const question = fakeQuestions.find((x) => x.id === body.questionId);
+    if (!question) return (fail(res, 404, 'NOT_FOUND', "This question doesn't exist."), true);
+    const s: FakeSubmission = {
+      id: crypto.randomUUID(),
+      userId: me.id,
+      questionId: question.id,
+      mode: body.mode === 'RUN' ? 'RUN' : 'SUBMIT',
+      language: str(body.language),
+      code: str(body.code),
+      receivedAt: new Date().toISOString(),
+      polls: 0,
+    };
+    fakeSubmissions.push(s);
+    return (send(res, 201, { ...summarize(judged(s, question)), status: 'QUEUED' }), true);
+  }
+  if (req.method === 'GET' && path === '/api/v1/submissions') {
+    const list = fakeSubmissions
+      .filter((s) => s.userId === me.id)
+      .filter((s) => !q.get('questionId') || s.questionId === q.get('questionId'))
+      .filter((s) => !q.get('mode') || s.mode === q.get('mode'))
+      .toReversed()
+      .map((s) =>
+        summarize(
+          judged(
+            s,
+            fakeQuestions.find((x) => x.id === s.questionId)!,
+          ),
+        ),
+      );
+    return (send(res, 200, { submissions: list, nextCursor: null }), true);
+  }
+  const one = /^\/api\/v1\/submissions\/([^/]+)$/.exec(path);
+  const s = one && fakeSubmissions.find((x) => x.id === one[1] && x.userId === me.id);
+  if (req.method === 'GET' && s) {
+    const question = fakeQuestions.find((x) => x.id === s.questionId)!;
+    const result = judged(s, question);
+    s.polls += 1;
+    if (result.verdict === 'ACCEPTED' && s.mode === 'SUBMIT') {
+      const set = solvedBy.get(me.id) ?? new Set<string>();
+      set.add(question.id);
+      solvedBy.set(me.id, set);
+    }
+    return (send(res, 200, result), true);
+  }
+  return (fail(res, 404, 'NOT_FOUND', "This submission doesn't exist."), true);
+}
+
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 createServer((req, res) => {
@@ -446,6 +706,7 @@ createServer((req, res) => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
     if (await adminRoute(req, res)) return;
     if (await settingsRoute(req, res)) return;
+    if (await questionRoute(req, res)) return;
     switch (route) {
       case 'GET /readyz':
         return send(res, 200, { status: 'ok', database: 'ok' });

@@ -76,3 +76,4 @@ minimumReleaseAgeExclude:
   - '@radix-ui/react-visually-hidden@1.2.16'
   - '@radix-ui/utils@0.0.5'
   - radix-ui@1.8.4
+  - '@codemirror/lang-java@6.0.3'

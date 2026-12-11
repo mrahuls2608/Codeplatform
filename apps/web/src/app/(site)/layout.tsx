@@ -20,10 +20,18 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       </a>
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-page items-center justify-between px-4 md:px-6">
-          <Link href="/" className="text-heading font-semibold text-text no-underline">
-            CodePlatform
-          </Link>
-          {/* Questions · Mock tests · Contests · Rankings arrive with their pages. */}
+          <nav aria-label="Main" className="flex items-center gap-6">
+            <Link href="/" className="text-heading font-semibold text-text no-underline">
+              CodePlatform
+            </Link>
+            <Link
+              href="/questions"
+              className="text-compact font-medium text-text no-underline hover:underline"
+            >
+              Questions
+            </Link>
+          </nav>
+          {/* Mock tests · Contests · Rankings arrive with their pages. */}
           <Suspense>
             <AccountArea username={me?.user.username ?? null} isAdmin={me?.user.role === 'ADMIN'} />
           </Suspense>

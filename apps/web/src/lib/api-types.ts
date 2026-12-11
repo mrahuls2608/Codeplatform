@@ -1432,6 +1432,256 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/questions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Published coding questions; filters combine
+     * @description solved filters only for signed-in people. 50 a page, oldest first.
+     */
+    get: {
+      parameters: {
+        query?: {
+          q?: string;
+          difficulty?: 'EASY' | 'MEDIUM' | 'HARD';
+          topic?: string;
+          solved?: 'yes' | 'no';
+          page?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description One page */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['QuestionList'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/topics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Topics of published coding questions, with counts */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Every topic */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TopicList'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/questions/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A published question with samples and starter code in every language */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          slug: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description The question */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['QuestionDetail'];
+          };
+        };
+        /** @description NOT_FOUND: drafts, private and archived questions too */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/questions/{slug}/hints/{number}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One hint, by number */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          slug: string;
+          number: number;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description The hint */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Hint'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/questions/{slug}/solution': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The written solution */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          slug: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description The solution */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Solution'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/submissions': {
     parameters: {
       query?: never;
@@ -1841,6 +2091,75 @@ export interface components {
       } | null;
       /** Format: date-time */
       createdAt: string;
+    };
+    QuestionList: {
+      questions: components['schemas']['QuestionSummary'][];
+      total: number;
+      page: number;
+      pageSize: number;
+    };
+    QuestionSummary: {
+      /** Format: uuid */
+      id: string;
+      slug: string;
+      title: string;
+      /** @enum {string} */
+      difficulty: 'EASY' | 'MEDIUM' | 'HARD';
+      topics: string[];
+      solved: boolean | null;
+    };
+    TopicList: {
+      topics: {
+        topic: string;
+        count: number;
+      }[];
+    };
+    QuestionDetail: {
+      /** Format: uuid */
+      id: string;
+      slug: string;
+      title: string;
+      /** @enum {string} */
+      difficulty: 'EASY' | 'MEDIUM' | 'HARD';
+      topics: string[];
+      solved: boolean | null;
+      statement: string;
+      signature: components['schemas']['Signature'];
+      samples: {
+        args: unknown[];
+        expected?: unknown;
+        explanation: string | null;
+      }[];
+      starterCode: {
+        C: string;
+        CPP: string;
+        JAVA: string;
+        PYTHON: string;
+        JAVASCRIPT: string;
+        TYPESCRIPT: string;
+      };
+      timeLimitMs: number;
+      memoryLimitMb: number;
+      /** @enum {string} */
+      compare: 'EXACT' | 'UNORDERED';
+      hintCount: number;
+      hasSolution: boolean;
+    };
+    Signature: {
+      name: string;
+      params: {
+        name: string;
+        type: string;
+      }[];
+      returns: string;
+    };
+    Hint: {
+      number: number;
+      of: number;
+      text: string;
+    };
+    Solution: {
+      text: string;
     };
     SubmissionSummary: {
       /** Format: uuid */
