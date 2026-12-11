@@ -1,3 +1,5 @@
+import { Notice } from '@/ui/notice';
+
 const areas = [
   {
     title: 'Practice',
@@ -11,9 +13,17 @@ const areas = [
   { title: 'Hiring tests', text: 'Private invites and candidate reports for companies.' },
 ];
 
-export default function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<'/'>) {
+  const deleted = (await searchParams).deleted === '1';
   return (
     <div className="flex flex-col gap-12">
+      {deleted && (
+        <div role="status">
+          <Notice tone="success" title="Your account was deleted">
+            Your personal data is gone. Thanks for practising with us.
+          </Notice>
+        </div>
+      )}
       <section className="flex max-w-prose flex-col gap-4">
         <h1 className="text-title font-semibold">Practice, test yourself and compete</h1>
         <p className="text-body text-muted">

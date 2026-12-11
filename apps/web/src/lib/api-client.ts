@@ -156,6 +156,13 @@ export function createApiClient({ baseUrl = '', fetch: fetchImpl = fetch }: ApiC
     ) {
       return request<ApiResponse<'patch', P>>('patch', path, body, options);
     },
+    delete<P extends PathsWith<'delete'>>(
+      path: P,
+      body?: ApiBody<'delete', P>,
+      options?: RequestOptions,
+    ) {
+      return request<ApiResponse<'delete', P>>('delete', path, body, options);
+    },
   };
 }
 

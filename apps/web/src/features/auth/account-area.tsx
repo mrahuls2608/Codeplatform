@@ -86,6 +86,7 @@ function AccountMenu({ username, isAdmin }: { username: string; isAdmin: boolean
       items={[
         { type: 'label', label: `Personal · ${username}` },
         { type: 'separator' },
+        { label: 'Settings', onSelect: () => router.push('/settings') },
         ...(isAdmin
           ? [
               { label: 'Admin', onSelect: () => router.push('/admin/users') },

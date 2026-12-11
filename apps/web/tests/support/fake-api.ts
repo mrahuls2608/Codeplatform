@@ -15,6 +15,9 @@
  * {"id":"g-1","email":"a@example.com","verified":true} or {"cancel":true}.
  * FAKE_OAUTH_PROVIDERS picks the buttons (default "google,github").
  *
+ * Settings: `POST /__fake/verify` with {"email"} marks an extra address
+ * verified, in place of opening its link.
+ *
  * Admin pages: `POST /__fake/role` with {"email","role"} sets a role, as the
  * set-role command does on a real server. The admin endpoints keep the main
  * rules (a reason, the last admin, no banning yourself or an admin).
@@ -30,6 +33,11 @@ type User = {
   verified: boolean;
   createdAt: string;
   role?: 'USER' | 'REVIEWER' | 'ADMIN';
+  timeZone?: string;
+  /** Extra addresses, after the main one. */
+  extras?: { email: string; verified: boolean }[];
+  /** Made through Google or GitHub, with no password of its own yet. */
+  oauthOnly?: boolean;
   bannedAt?: string | null;
   mutedUntil?: string | null;
 };
@@ -190,7 +198,139 @@ const toAdminUser = (u: User) => ({
   createdAt: u.createdAt,
 });
 
-/** Admin endpoints; undefined when the route isn't one of them. */
+/** Settings endpoints (task 2.5); false when the route isn't one of them. */
+async function settingsRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const route = `${req.method} ${url.pathname}`;
+  const removeMatch = /^DELETE \/api\/v1\/auth\/emails\/(.+)$/.exec(route);
+  const known = [
+    'PATCH /api/v1/users/me',
+    'DELETE /api/v1/users/me',
+    'POST /api/v1/auth/password/change',
+    'POST /api/v1/auth/emails',
+  ];
+  if (!known.includes(route) && !removeMatch) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  const invalid = (fields: Record<string, string>) => (
+    fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', { fields }),
+    true
+  );
+  const allEmails = () =>
+    new Set([
+      ...users.keys(),
+      ...[...users.values()].flatMap((u) => (u.extras ?? []).map((e) => e.email)),
+    ]);
+
+  if (removeMatch) {
+    const email = decodeURIComponent(removeMatch[1]!).toLowerCase();
+    if (email === me.email) {
+      return (
+        fail(res, 403, 'NOT_ALLOWED', 'Make another email your main one before removing this one.'),
+        true
+      );
+    }
+    const before = me.extras?.length ?? 0;
+    me.extras = (me.extras ?? []).filter((e) => e.email !== email);
+    if (me.extras.length === before) {
+      return (fail(res, 404, 'NOT_FOUND', "This email isn't on your account."), true);
+    }
+    return (send(res, 204, undefined), true);
+  }
+
+  const body = await readBody(req);
+  switch (route) {
+    case 'POST /api/v1/auth/emails': {
+      const email = str(body.email).trim().toLowerCase();
+      if (!email.includes('@'))
+        return invalid({ email: 'Enter an email address like name@example.com.' });
+      if (allEmails().has(email)) {
+        return (
+          fail(res, 409, 'EMAIL_TAKEN', 'This email is already registered.', {
+            fields: { email: 'This email is already on an account.' },
+          }),
+          true
+        );
+      }
+      (me.extras ??= []).push({ email, verified: false });
+      newToken(email, 'verify');
+      return (send(res, 201, { email, isPrimary: false, verified: false }), true);
+    }
+    case 'PATCH /api/v1/users/me': {
+      if (typeof body.username === 'string' && body.username !== me.username) {
+        const name = body.username.trim();
+        if (!/^[A-Za-z][A-Za-z0-9_-]{2,19}$/.test(name)) {
+          return invalid({
+            username:
+              'Use 3 to 20 letters, digits, hyphens or underscores, starting with a letter.',
+          });
+        }
+        if (
+          [...users.values()].some(
+            (u) => u !== me && u.username.toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          return (
+            fail(res, 409, 'USERNAME_TAKEN', 'This username is taken.', {
+              fields: { username: 'This username is taken. Try another.' },
+            }),
+            true
+          );
+        }
+        me.username = name;
+      }
+      if (typeof body.timeZone === 'string') me.timeZone = body.timeZone;
+      if (typeof body.primaryEmail === 'string') {
+        const extra = me.extras?.find((e) => e.email === body.primaryEmail);
+        if (!extra) return invalid({ primaryEmail: "This email isn't on your account." });
+        if (!extra.verified)
+          return invalid({ primaryEmail: 'Verify this email before making it your main one.' });
+        users.delete(me.email);
+        me.extras = [
+          ...(me.extras ?? []).filter((e) => e !== extra),
+          { email: me.email, verified: me.verified },
+        ];
+        me.email = extra.email;
+        me.verified = true;
+        users.set(me.email, me);
+      }
+      return (send(res, 200, toUser(me)), true);
+    }
+    case 'POST /api/v1/auth/password/change': {
+      if (!me.oauthOnly) {
+        if (!str(body.currentPassword))
+          return invalid({ currentPassword: 'Enter your current password.' });
+        if (str(body.currentPassword) !== me.password)
+          return invalid({ currentPassword: 'This password is wrong.' });
+      }
+      if (str(body.newPassword).length < 10) {
+        return invalid({ newPassword: 'Use at least 10 characters.' });
+      }
+      me.password = str(body.newPassword);
+      me.oauthOnly = false;
+      for (const [token, user] of sessions) {
+        if (user === me && !req.headers.cookie?.includes(token)) sessions.delete(token);
+      }
+      return (send(res, 204, undefined), true);
+    }
+    case 'DELETE /api/v1/users/me': {
+      if (str(body.confirmUsername).toLowerCase() !== me.username.toLowerCase()) {
+        return invalid({ confirmUsername: 'Type your username exactly to confirm.' });
+      }
+      if (!me.oauthOnly && str(body.password) !== me.password) {
+        return invalid({
+          password: str(body.password) ? 'This password is wrong.' : 'Enter your password.',
+        });
+      }
+      users.delete(me.email);
+      for (const [token, user] of sessions) if (user === me) sessions.delete(token);
+      return (send(res, 204, undefined, { 'Set-Cookie': clearCookie }), true);
+    }
+  }
+  return false;
+}
+
+/** Admin endpoints; false when the route isn't one of them. */
 async function adminRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? '', 'http://fake');
   if (!url.pathname.startsWith('/api/v1/admin/')) return false;
@@ -295,7 +435,7 @@ const toUser = (u: User) => ({
   id: u.id,
   username: u.username,
   role: u.role ?? 'USER',
-  timeZone: 'Asia/Kolkata',
+  timeZone: u.timeZone ?? 'Asia/Kolkata',
   createdAt: u.createdAt,
 });
 
@@ -305,6 +445,7 @@ createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
     if (await adminRoute(req, res)) return;
+    if (await settingsRoute(req, res)) return;
     switch (route) {
       case 'GET /readyz':
         return send(res, 200, { status: 'ok', database: 'ok' });
@@ -373,7 +514,11 @@ createServer((req, res) => {
           200,
           {
             user: toUser(user),
-            emails: [{ email: user.email, isPrimary: true, verified: user.verified }],
+            emails: [
+              { email: user.email, isPrimary: true, verified: user.verified },
+              ...(user.extras ?? []).map((e) => ({ ...e, isPrimary: false })),
+            ],
+            signIn: user.oauthOnly ? ['GOOGLE'] : ['PASSWORD'],
             workspaces: [],
           },
           { 'Cache-Control': 'no-store' },
@@ -491,6 +636,7 @@ createServer((req, res) => {
           email: pending.email,
           password: randomBytes(16).toString('hex'),
           verified: true,
+          oauthOnly: true,
           createdAt: new Date().toISOString(),
         };
         users.set(user.email, user);
@@ -503,6 +649,16 @@ createServer((req, res) => {
             'Set-Cookie': startSession(user),
           },
         );
+      }
+
+      case 'POST /__fake/verify': {
+        const body = await readBody(req);
+        const email = str(body.email).toLowerCase();
+        for (const user of users.values()) {
+          const extra = user.extras?.find((e) => e.email === email);
+          if (extra) extra.verified = true;
+        }
+        return send(res, 204, undefined);
       }
 
       case 'POST /__fake/role': {

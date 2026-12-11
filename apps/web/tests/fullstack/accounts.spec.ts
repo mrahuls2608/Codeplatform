@@ -31,6 +31,28 @@ test('sign up, sign out and sign in again through the real API', async ({ page }
   // /signup isn't a place to return to, so the person lands at home.
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('button', { name: `Account: ${person.username}` })).toBeVisible();
+
+  // Settings: rename, then delete the account (AUTH-6). The API keeps the row
+  // as deleted-…, so the old email can't sign in any more.
+  await page.goto('/settings');
+  const renamed = newPerson().username;
+  await page.getByRole('region', { name: 'Profile' }).getByLabel('Username').fill(renamed);
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByRole('button', { name: `Account: ${renamed}` })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete account…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(`Type ${renamed} to confirm`).fill(renamed);
+  await dialog.getByLabel('Password').fill(password);
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await expect(page).toHaveURL('/?deleted=1');
+  const profile = await page.request.get(`/api/v1/users/${renamed}`);
+  expect(profile.status()).toBe(404);
+  const login = await page.request.post('/api/v1/auth/login', {
+    data: { email: person.email, password },
+    headers: { Origin: 'http://127.0.0.1:3100' },
+  });
+  expect(login.status()).toBe(401);
 });
 
 test('the real API rules reach the form', async ({ page }) => {
