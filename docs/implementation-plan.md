@@ -92,6 +92,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** a new user can find, solve and keep solving questions, and an admin can add one without touching the database. Start 3.9 as soon as 3.4 works. Drafts may come from AI outside the app, but a person checks every answer and test.
 
+✅ Phase 3 is built (3.1–3.9). The starter set lives in `apps/api/src/seed`: every coding answer is worked out by a TypeScript reference and checked against a Python reference through the real harness in CI. Still open: a person reads the 30 statements and 110 MCQs before the beta.
+
 ### Phase 4: Mock tests
 
 | Task | Size | Covers |
