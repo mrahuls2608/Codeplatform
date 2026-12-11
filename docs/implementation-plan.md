@@ -107,6 +107,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** ten people use it for two weeks with no lost work or wrong verdict. **This is the private beta.**
 
+✅ Phase 4 is built (4.1–4.6). Mock tests run end to end: setup with a live availability check, a timed test screen, marking, reports with notes, and history. Backups go off the server (daily full copy, log at least every 15 minutes), CI proves a restore on every change, alerts email `ALERT_EMAIL`, and the hosted Judge0 backup takes practice and mock jobs when no judge is seen. Still open: turning backups on and one real restore on the server, a Judge0 key, and the ten-person beta itself.
+
 ### Phase 5: Contests and ratings
 
 | Task | Size | Covers |
