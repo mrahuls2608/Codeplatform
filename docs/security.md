@@ -79,7 +79,10 @@ Compilation is treated as hostile too, and runs in a limited box.
 | Weekly contests and ratings | No | No | No | No | No | No | Yes |
 | Approve transfers and accounts | No | No | No | No | No | No | Yes |
 
-- Permissions are checked in the API on every request. Hiding a button isn't a permission check.
+- Permissions are checked in the API on every request. Hiding a button isn't a permission check. A role change counts on the person's next request.
+- `apps/api/tests/api/permissions.test.ts` holds the table of every endpoint and who may call it. It fails when a route is missing from the table, and calls each one as a guest, user, reviewer and admin.
+- Every admin and reviewer action is written to `audit_log` in the same transaction as the change: who, what, when and why (ADMIN-5). Rows are never changed or deleted.
+- Guardrails: the only admin can't step down, nobody can ban themselves or an admin, and a new admin must have Google or GitHub connected.
 - Every workspace query includes the workspace ID, so another account's ID returns 404.
 - Admins can't open candidate reports in the app. Support access needs the company's written request and is logged.
 

@@ -506,6 +506,8 @@ CREATE TABLE audit_log (
   details     jsonb,
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX audit_log_actor_idx ON audit_log (actor_id, id DESC);
+CREATE INDEX audit_log_target_idx ON audit_log (target_type, target_id, id DESC);
 
 CREATE TABLE rate_limits (
   key          text NOT NULL,

@@ -126,6 +126,20 @@ Set them at repository level: a job's `if` can't see environment-level variables
 
 **7. Deploy.** Rerun the latest `Web` and `API` workflows on `main`, or merge anything. The deploy jobs stay skipped until `STAGING_HOST` exists.
 
+**8. First admin.** Admins sign in with Google or GitHub only, so this needs step 4c.
+
+1. Open the site and choose **Continue with Google** (or GitHub) to create your account.
+2. On the server, give it the admin role:
+
+   ```bash
+   cd /srv/codeplatform/api
+   docker compose exec api node dist/scripts/set-role.js you@example.com ADMIN "First admin"
+   ```
+
+3. Sign in again with Google or GitHub. **Admin** now appears in the account menu.
+
+The audit log records the change with no actor ("Server command line"). From then on, admins change roles on the **Admin → People** page.
+
 ## 🩺 Day to day
 
 ```bash

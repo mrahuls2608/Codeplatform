@@ -316,8 +316,9 @@ These work for a user's own proposals, a workspace's questions and, for admins, 
 | `POST /admin/weekly-contests/:id/extend` | Admin | Later end only |
 | `POST /admin/weekly-contests/:id/cancel` | Admin | Before the start |
 | `POST /admin/weekly-contests/:id/apply-ratings` | Admin | Once, when final |
-| `GET /admin/users` | Admin | Search |
-| `PATCH /admin/users/:id` | Admin | `{ role?, banned?, mutedUntil?, reason }` |
+| `GET /admin/users` | Admin | `?q=&role=&status=banned\|muted&before=`: part of a username or email, newest first, 25 a page |
+| `GET /admin/users/:id` | Admin | One person; deleted people are 404 |
+| `PATCH /admin/users/:id` | Admin | `{ role?, banned?, mutedUntil?, reason }` (rules below) |
 | `GET /admin/workspaces` | Admin | `?status=PENDING` |
 | `PATCH /admin/workspaces/:id` | Admin | `{ status?, domainException?, reason }` |
 | `GET /admin/transfers` | Admin | Transfers waiting |
@@ -329,7 +330,19 @@ These work for a user's own proposals, a workspace's questions and, for admins, 
 | `PUT /admin/prices/:workspaceType` | Admin | Sets prices |
 | `GET /admin/system` | Admin | Judges, queue, errors, backup switch |
 | `PATCH /admin/system` | Admin | Turns a judge or the hosted backup on or off |
-| `GET /admin/audit-log` | Admin | Search |
+| `GET /admin/audit-log` | Admin | `?actorId=&targetId=&action=&before=`, newest first, 50 a page |
+
+Rules for `PATCH /admin/users/:id`:
+
+| Rule | Answer |
+| --- | --- |
+| Every change | Needs a `reason` of 3 to 500 characters, and is saved with its audit entry in one transaction. A value that doesn't change isn't logged. |
+| The only admin steps down | `403 NOT_ALLOWED` (AC-ADMIN-2.2). Role changes take turns, so two admins can't demote each other at once. |
+| A new admin | Needs Google or GitHub connected (`403` otherwise). Their sessions end, so they sign in again with it. |
+| Ban | Ends every session at once (AC-ADMIN-2.1). Refused for yourself and for admins: remove the role first. |
+| Mute | `mutedUntil` must be in the future; `null` unmutes |
+
+The first admin is made on the server with `node dist/scripts/set-role.js <email> ADMIN "<reason>"`, under the same rules (apps/web/deploy/README.md, step 8).
 
 ## 14. Judge endpoints
 
