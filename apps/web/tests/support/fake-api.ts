@@ -15,7 +15,7 @@
  * {"id":"g-1","email":"a@example.com","verified":true} or {"cancel":true}.
  * FAKE_OAUTH_PROVIDERS picks the buttons (default "google,github").
  *
- * Settings: `POST /__fake/verify` with {"email"} marks an extra address
+ * Settings: `POST /__fake/verify` with {"email"} marks an address
  * verified, in place of opening its link.
  *
  * Admin pages: `POST /__fake/role` with {"email","role"} sets a role, as the
@@ -31,7 +31,7 @@
  * right options). `POST /__fake/expire` with {"id"} moves a test's deadline
  * to two seconds from now, to test what happens when time runs out.
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 type User = {
@@ -340,6 +340,159 @@ async function settingsRoute(req: IncomingMessage, res: ServerResponse): Promise
 }
 
 /** Admin endpoints; false when the route isn't one of them. */
+type FakeWorkspace = {
+  id: string;
+  type: 'CONTEST' | 'COMPANY';
+  name: string;
+  website: string | null;
+  domain: string | null;
+  domainException: boolean;
+  status: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
+  owner: User;
+  ownerEmail: string;
+  createdAt: string;
+};
+const workspaces: FakeWorkspace[] = [];
+const personalProviders = new Set(['gmail.com', 'outlook.com', 'yahoo.com', 'hotmail.com']);
+
+/** Last two labels; enough for the test addresses. */
+const mainDomainOf = (email: string) => email.split('@')[1]!.split('.').slice(-2).join('.');
+
+const toWorkspace = (w: FakeWorkspace) => ({
+  id: w.id,
+  type: w.type,
+  name: w.name,
+  website: w.website,
+  domain: w.domain,
+  status: w.status,
+  role: 'OWNER' as const,
+  freeEventsLeft: 3,
+  createdAt: w.createdAt,
+});
+
+const openWorkspacesOf = (user: User) =>
+  workspaces
+    .filter((w) => w.owner === user && w.status !== 'CLOSED')
+    .map((w) => ({ id: w.id, type: w.type, name: w.name, role: 'OWNER' as const }));
+
+/** Contest and company accounts, with the one-per-domain rule (ACC-1, ACC-5). */
+async function workspaceRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const admin = url.pathname.startsWith('/api/v1/admin/workspaces');
+  if (!url.pathname.startsWith('/api/v1/workspaces') && !admin) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+
+  if (admin) {
+    if (me.role !== 'ADMIN')
+      return (fail(res, 403, 'NOT_ALLOWED', "You don't have access to this."), true);
+    const toAdmin = (w: FakeWorkspace) => {
+      const { id, type, name, website, domain, status, freeEventsLeft, createdAt } = toWorkspace(w);
+      return {
+        ...{ id, type, name, website, domain, status, freeEventsLeft, createdAt },
+        ownerUsername: w.owner.username,
+        ownerEmail: w.ownerEmail,
+        domainException: w.domainException,
+      };
+    };
+    if (req.method === 'GET') {
+      const status = url.searchParams.get('status');
+      const list = workspaces.filter((w) => !status || w.status === status).map(toAdmin);
+      return (send(res, 200, { workspaces: list }), true);
+    }
+    const w = workspaces.find((x) => x.id === url.pathname.split('/')[5]);
+    if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+    const body = await readBody(req);
+    if (str(body.reason).trim().length < 1)
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { reason: 'Give a reason.' },
+        }),
+        true
+      );
+    if (typeof body.status === 'string') w.status = body.status as FakeWorkspace['status'];
+    if (typeof body.domainException === 'boolean') w.domainException = body.domainException;
+    audit.push({
+      id: randomUUID(),
+      actor: { id: me.id, username: me.username },
+      action: 'workspace.update',
+      targetType: 'workspace',
+      targetId: w.id,
+      targetName: w.name,
+      reason: str(body.reason),
+      details: null,
+      createdAt: new Date().toISOString(),
+    });
+    return (send(res, 200, toAdmin(w)), true);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/v1/workspaces') {
+    const body = await readBody(req);
+    const type = body.type === 'COMPANY' ? 'COMPANY' : 'CONTEST';
+    const email = str(body.email).toLowerCase();
+    const name = str(body.name).trim();
+    if (name.length < 2)
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { name: 'Use at least 2 characters.' },
+        }),
+        true
+      );
+    const domain = mainDomainOf(email);
+    const personal = personalProviders.has(domain);
+    if (personal && type === 'COMPANY')
+      return (
+        fail(res, 409, 'WORK_EMAIL_REQUIRED', 'Company accounts need a work email.', {
+          fields: { email: 'Use your work email, not a personal one.' },
+        }),
+        true
+      );
+    if (
+      !personal &&
+      workspaces.some((w) => w.type === type && w.domain === domain && !w.domainException)
+    )
+      return (
+        fail(
+          res,
+          409,
+          'ORGANIZATION_REGISTERED',
+          `Your organization already has a ${type === 'CONTEST' ? 'contest' : 'company'} account. Ask its owner to add you, or contact us.`,
+        ),
+        true
+      );
+    const w: FakeWorkspace = {
+      id: randomUUID(),
+      type,
+      name,
+      website: str(body.website) || null,
+      domain: personal ? null : domain,
+      domainException: false,
+      status: personal ? 'PENDING' : 'ACTIVE',
+      owner: me,
+      ownerEmail: email,
+      createdAt: new Date().toISOString(),
+    };
+    workspaces.push(w);
+    return (send(res, 201, toWorkspace(w)), true);
+  }
+
+  const [, , , , id, action] = url.pathname.split('/');
+  const w = workspaces.find((x) => x.id === id && x.owner === me && x.status !== 'CLOSED');
+  if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+  if (req.method === 'GET' && !action) return (send(res, 200, toWorkspace(w)), true);
+  if (req.method === 'PATCH' && !action) {
+    const body = await readBody(req);
+    if (typeof body.name === 'string') w.name = body.name.trim();
+    if ('website' in body) w.website = (body.website as string | null) ?? null;
+    return (send(res, 200, toWorkspace(w)), true);
+  }
+  if (req.method === 'POST' && action === 'close') {
+    w.status = 'CLOSED';
+    return (send(res, 204), true);
+  }
+  return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+}
+
 async function adminRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? '', 'http://fake');
   if (!url.pathname.startsWith('/api/v1/admin/')) return false;
@@ -1131,6 +1284,7 @@ async function mockRoute(req: IncomingMessage, res: ServerResponse): Promise<boo
 createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
+    if (await workspaceRoute(req, res)) return;
     if (await adminRoute(req, res)) return;
     if (await settingsRoute(req, res)) return;
     if (await questionRoute(req, res)) return;
@@ -1208,7 +1362,7 @@ createServer((req, res) => {
               ...(user.extras ?? []).map((e) => ({ ...e, isPrimary: false })),
             ],
             signIn: user.oauthOnly ? ['GOOGLE'] : ['PASSWORD'],
-            workspaces: [],
+            workspaces: openWorkspacesOf(user),
           },
           { 'Cache-Control': 'no-store' },
         );
@@ -1346,6 +1500,7 @@ createServer((req, res) => {
         for (const user of users.values()) {
           const extra = user.extras?.find((e) => e.email === email);
           if (extra) extra.verified = true;
+          if (user.email === email) user.verified = true;
         }
         return send(res, 204, undefined);
       }

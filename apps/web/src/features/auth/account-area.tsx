@@ -17,18 +17,28 @@ const linkButton =
   'inline-flex h-9 items-center rounded-control border px-3 text-compact font-medium no-underline whitespace-nowrap';
 
 /** Right side of the top bar: Sign in and Sign up, or the account menu. */
+export type SwitchTarget = { id: string; type: 'CONTEST' | 'COMPANY'; name: string };
+
 export function AccountArea({
   username,
   isAdmin = false,
   isReviewer = false,
+  workspaces = [],
 }: {
   username: string | null;
   isAdmin?: boolean;
   /** Reviewers and admins. */
   isReviewer?: boolean;
+  /** Contest and company accounts to switch to (ACC-2). */
+  workspaces?: SwitchTarget[];
 }) {
   return username ? (
-    <AccountMenu username={username} isAdmin={isAdmin} isReviewer={isReviewer} />
+    <AccountMenu
+      username={username}
+      isAdmin={isAdmin}
+      isReviewer={isReviewer}
+      workspaces={workspaces}
+    />
   ) : (
     <SignInLinks />
   );
@@ -57,14 +67,18 @@ function SignInLinks() {
   );
 }
 
+const typeShort = { CONTEST: 'Contest', COMPANY: 'Company' } as const;
+
 function AccountMenu({
   username,
   isAdmin,
   isReviewer,
+  workspaces,
 }: {
   username: string;
   isAdmin: boolean;
   isReviewer: boolean;
+  workspaces: SwitchTarget[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -106,12 +120,18 @@ function AccountMenu({
         { label: 'My questions', onSelect: () => router.push('/my-questions') },
         ...(isReviewer ? [{ label: 'Review', onSelect: () => router.push('/review') }] : []),
         { label: 'Settings', onSelect: () => router.push('/settings') },
-        ...(isAdmin
-          ? [
-              { label: 'Admin', onSelect: () => router.push('/admin/users') },
-              { type: 'separator' as const },
-            ]
-          : []),
+        ...(isAdmin ? [{ label: 'Admin', onSelect: () => router.push('/admin/users') }] : []),
+        { type: 'separator' },
+        { type: 'label', label: 'Switch to' },
+        ...workspaces.map((w) => ({
+          label: `${w.name} · ${typeShort[w.type]}`,
+          onSelect: () => router.push(`/w/${w.id}`),
+        })),
+        {
+          label: 'New contest or company account',
+          onSelect: () => router.push('/organizations/new'),
+        },
+        { type: 'separator' },
         { label: 'Sign out', onSelect: () => void signOut() },
       ]}
     />

@@ -43,6 +43,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
               username={me?.user.username ?? null}
               isAdmin={me?.user.role === 'ADMIN'}
               isReviewer={me?.user.role === 'ADMIN' || me?.user.role === 'REVIEWER'}
+              workspaces={me?.workspaces ?? []}
             />
           </Suspense>
         </div>
