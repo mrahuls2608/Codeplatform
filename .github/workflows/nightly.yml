@@ -31,9 +31,13 @@ jobs:
         run: pnpm test:load
 
   browsers:
-    name: Browser tests (Firefox and WebKit)
+    name: Browser tests (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
     defaults:
       run:
         working-directory: apps/web
@@ -50,17 +54,18 @@ jobs:
         run: pnpm build
         env:
           API_INTERNAL_URL: http://127.0.0.1:3101
-      - name: Install browsers
-        run: pnpm exec playwright install --with-deps firefox webkit
+      - name: Install ${{ matrix.browser }}
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      # One worker: tests that open several windows crashed Firefox when two ran at once.
       - name: Browser tests
-        run: pnpm test:e2e --project firefox --project webkit
+        run: pnpm test:e2e --project ${{ matrix.browser }} --workers 1
         env:
           ALL_BROWSERS: '1'
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-nightly
+          name: playwright-report-${{ matrix.browser }}
           path: apps/web/playwright-report
           retention-days: 7
 

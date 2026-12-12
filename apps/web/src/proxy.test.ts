@@ -21,6 +21,13 @@ describe('Content Security Policy', () => {
     );
   });
 
+  test('upgrades insecure requests on HTTPS pages only', () => {
+    expect(production).toContain('upgrade-insecure-requests');
+    expect(buildContentSecurityPolicy('n', false, false)).not.toContain(
+      'upgrade-insecure-requests',
+    );
+  });
+
   test('allows eval only in development, for React debugging', () => {
     expect(buildContentSecurityPolicy('n', true)).toContain("'unsafe-eval'");
   });

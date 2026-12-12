@@ -128,6 +128,15 @@ test.describe('security', () => {
     expect(await nonceOf()).not.toBe(await nonceOf());
   });
 
+  test('HTTPS pages upgrade insecure requests; plain-HTTP test pages do not', async ({
+    request,
+  }) => {
+    const csp = async (headers: Record<string, string> = {}) =>
+      (await request.get('/', { headers })).headers()['content-security-policy'] ?? '';
+    expect(await csp({ 'X-Forwarded-Proto': 'https' })).toContain('upgrade-insecure-requests');
+    expect(await csp()).not.toContain('upgrade-insecure-requests');
+  });
+
   test('responses carry the security headers and hide the framework', async ({ request }) => {
     const headers = (await request.get('/')).headers();
     expect(headers['x-content-type-options']).toBe('nosniff');

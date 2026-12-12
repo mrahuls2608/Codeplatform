@@ -6,7 +6,12 @@ import { NextResponse, type NextRequest } from 'next/server';
  * need them; scripts only run with the nonce. Razorpay's checkout script is
  * added by our own (nonced) code, which 'strict-dynamic' allows.
  */
-export function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
+export function buildContentSecurityPolicy(
+  nonce: string,
+  isDev: boolean,
+  /** The page was served over HTTPS (Caddy says so in X-Forwarded-Proto). */
+  https = true,
+): string {
   return [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
@@ -20,13 +25,17 @@ export function buildContentSecurityPolicy(nonce: string, isDev: boolean): strin
     `base-uri 'self'`,
     `form-action 'self'`,
     `frame-ancestors 'none'`,
-    ...(isDev ? [] : ['upgrade-insecure-requests']),
+    // Only on HTTPS pages: on a plain-HTTP page (local tests) WebKit would
+    // rewrite every script to https and load none of them.
+    ...(isDev || !https ? [] : ['upgrade-insecure-requests']),
   ].join('; ');
 }
 
 export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
-  const csp = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
+  const https =
+    request.headers.get('x-forwarded-proto') === 'https' || request.nextUrl.protocol === 'https:';
+  const csp = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development', https);
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);

@@ -179,6 +179,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** the release checklist in [testing.md](testing.md#9-ready-to-release) is complete.
 
+✅ Phase 9's code is done (9.2–9.6). Load tests for contest start, the leaderboard and Submits run nightly and are under budget (the first run found the leaderboard too slow, now fixed). A judge restart loses nothing. Firefox and WebKit run nightly beside Chromium on every change. 400% zoom and forced-colour checks pass, and the three images are scanned nightly. The terms, privacy and refund policy drafts, the support page and the contest and hiring guides are live. Still needs you: the paid judge server (9.1), the load and screen-reader runs on production hardware, someone else trying to break the judge, a professional review of the policies, and turning on secret scanning.
+
 ## 3. Needs time or money outside coding
 
 | Item | Needed by |
