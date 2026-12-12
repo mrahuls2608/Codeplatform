@@ -10192,7 +10192,7 @@ export interface components {
       consent: true;
     };
     Checkout: {
-      order: components['schemas']['Order'];
+      order: components['schemas']['Order'] | null;
       checkout: {
         keyId: string;
         providerOrderId: string;
@@ -10232,7 +10232,7 @@ export interface components {
       paidAt: string | null;
       /** Format: date-time */
       refundedAt: string | null;
-    } | null;
+    };
     CreateOrder: {
       /** @enum {string} */
       kind: 'PUBLISH' | 'MORE_PLACES';

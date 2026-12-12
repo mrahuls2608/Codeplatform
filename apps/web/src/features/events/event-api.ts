@@ -25,6 +25,7 @@ export function eventApi(workspaceId: string) {
       publish: (id: string) =>
         api.post('/api/v1/admin/weekly-contests/{id}/publish', undefined, p(id)),
       quote: () => Promise.resolve(null),
+      get: (id: string) => api.get('/api/v1/admin/weekly-contests/{id}', p(id)),
       remove: (id: string) => api.delete('/api/v1/admin/weekly-contests/{id}', undefined, p(id)),
       extend: (id: string, endsAt: string) =>
         api.post('/api/v1/admin/weekly-contests/{id}/extend', { endsAt }, p(id)),
@@ -42,6 +43,7 @@ export function eventApi(workspaceId: string) {
     publish: (id: string) =>
       api.post('/api/v1/workspaces/{wid}/events/{id}/publish', undefined, p(id)),
     quote: (id: string) => api.get('/api/v1/workspaces/{wid}/events/{id}/quote', p(id)),
+    get: (id: string) => api.get('/api/v1/workspaces/{wid}/events/{id}', p(id)),
     remove: (id: string) => api.delete('/api/v1/workspaces/{wid}/events/{id}', undefined, p(id)),
     extend: (id: string, endsAt: string) =>
       api.post('/api/v1/workspaces/{wid}/events/{id}/extend', { endsAt }, p(id)),

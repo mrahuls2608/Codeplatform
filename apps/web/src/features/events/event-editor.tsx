@@ -11,6 +11,8 @@ import { TextArea } from '@/ui/text-area';
 import { TextInput } from '@/ui/text-input';
 import { useToast } from '@/ui/toast';
 import { formatPaise, kindNoun, type ManagedEvent, type Quote } from './labels';
+import { payFor } from '@/features/billing/checkout';
+import { MorePlaces } from '@/features/billing/more-places';
 import { eventApi } from './event-api';
 import { PublishedPanel } from './published-panel';
 import { fromLocalInput, toLocalInput } from './time';
@@ -456,10 +458,20 @@ function PublishPanel({
   const toast = useToast();
   const ready = event.checklist.every((c) => c.ok);
 
+  const paid = quote !== null && quote.totalPaise > 0 && quote.payable;
+
   async function publish() {
     setBusy(true);
     setProblem(null);
     try {
+      if (paid) {
+        // BILL-2: the draft publishes only once the payment is confirmed.
+        const outcome = await payFor(workspaceId, event.id, { kind: 'PUBLISH' });
+        if (!outcome.done) return setProblem(outcome.message);
+        onPublished(await eventApi(workspaceId).get(event.id));
+        toast({ title: 'Paid and published' });
+        return;
+      }
       const done = await eventApi(workspaceId).publish(event.id);
       onPublished(done);
       toast({ title: `Published` });
@@ -523,8 +535,13 @@ function PublishPanel({
       )}
       <div>
         <Button variant="primary" disabled={!ready} loading={busy} onClick={() => void publish()}>
-          Publish
+          {paid ? `Pay ${formatPaise(quote.totalPaise)} and publish` : 'Publish'}
         </Button>
+        {paid && (
+          <p className="mt-2 text-small text-muted">
+            Razorpay takes the payment: UPI, cards and net banking. It publishes once paid.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -540,7 +557,10 @@ export function EventEditor({
   timeZone,
   started = false,
   results,
+  isOwner = false,
 }: {
+  /** Only the owner pays (docs/api-spec.md, section 12). */
+  isOwner?: boolean;
   /** Has the event started? From the server clock. */
   started?: boolean;
   /** Shown under the editor once the contest has started (CON-11). */
@@ -606,6 +626,23 @@ export function EventEditor({
           />
         </section>
       )}
+      {event.status === 'PUBLISHED' &&
+        isOwner &&
+        event.maxPeople !== null &&
+        new Date(event.endsAt) > new Date() && (
+          <section aria-labelledby="places-title" className="flex flex-col gap-3">
+            <h2 id="places-title" className="text-heading font-semibold">
+              Places
+            </h2>
+            <MorePlaces
+              workspaceId={workspaceId}
+              eventId={event.id}
+              maxPeople={event.maxPeople}
+              taken={event.registered}
+              noun={kindNoun(event.kind)}
+            />
+          </section>
+        )}
       {results}
       <section aria-labelledby="details-title" className="flex flex-col gap-3">
         <h2 id="details-title" className="text-heading font-semibold">

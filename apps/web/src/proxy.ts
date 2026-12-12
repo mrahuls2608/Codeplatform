@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 /**
  * Content Security Policy with a fresh nonce per request (docs/security.md,
  * section 9). Inline styles are allowed because the math and editor libraries
- * need them; scripts only run with the nonce.
+ * need them; scripts only run with the nonce. Razorpay's checkout script is
+ * added by our own (nonced) code, which 'strict-dynamic' allows.
  */
 export function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
   return [
@@ -13,6 +14,8 @@ export function buildContentSecurityPolicy(nonce: string, isDev: boolean): strin
     `img-src 'self' blob: data:`,
     `font-src 'self'`,
     `connect-src 'self'`,
+    // Razorpay Checkout opens its payment form in a frame from these hosts.
+    `frame-src https://api.razorpay.com https://checkout.razorpay.com`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

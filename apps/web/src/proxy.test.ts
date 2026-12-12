@@ -15,6 +15,12 @@ describe('Content Security Policy', () => {
     expect(production).toContain("form-action 'self'");
   });
 
+  test('frames only Razorpay Checkout', () => {
+    expect(production).toContain(
+      'frame-src https://api.razorpay.com https://checkout.razorpay.com',
+    );
+  });
+
   test('allows eval only in development, for React debugging', () => {
     expect(buildContentSecurityPolicy('n', true)).toContain("'unsafe-eval'");
   });

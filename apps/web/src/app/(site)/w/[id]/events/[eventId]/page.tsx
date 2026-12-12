@@ -87,6 +87,7 @@ export default async function EventPage({ params }: PageProps<'/w/[id]/events/[e
         canEdit={canEdit}
         timeZone={me.user.timeZone}
         started={started}
+        isOwner={workspace.role === 'OWNER'}
         results={
           results && (
             <ResultsSection

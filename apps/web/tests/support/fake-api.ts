@@ -2032,7 +2032,225 @@ function quoteOf(e: FakeEvent) {
     ...(extraP ? [{ label: `${extraP} extra people`, amountPaise: extraP * 500 }] : []),
   ];
   const totalPaise = lines.reduce((a, l) => a + l.amountPaise, 0);
-  return { usesFreeEvent: false, freeEventsLeft: left, lines, totalPaise, payable: false };
+  return {
+    usesFreeEvent: false,
+    freeEventsLeft: left,
+    lines,
+    totalPaise,
+    payable: paymentsOn.has(e.workspace.id),
+  };
+}
+
+type FakeOrder = {
+  id: string;
+  receiptNumber: string;
+  kind: 'PUBLISH' | 'MORE_PLACES';
+  status: 'CREATED' | 'PAID' | 'EXPIRED' | 'REFUNDED';
+  event: FakeEvent;
+  lines: { label: string; amountPaise: number }[];
+  amountPaise: number;
+  maxQuestions: number;
+  maxPeople: number;
+  providerPaymentId: string | null;
+  applied: boolean | null;
+  createdAt: string;
+  paidAt: string | null;
+  refundedAt: string | null;
+};
+/**
+ * Payments, per account so tests can run side by side: off until a test turns
+ * them on (like a server without Razorpay keys), and what the stubbed checkout
+ * does with that account's orders: pay them, or close without paying.
+ */
+const paymentsOn = new Set<string>();
+const leaveUnpaid = new Set<string>();
+const orders: FakeOrder[] = [];
+const prices = new Map([
+  ['CONTEST', { basePaise: 99_900, extraQuestionPaise: 10_000, extraPersonPaise: 500 }],
+  ['COMPANY', { basePaise: 199_900, extraQuestionPaise: 10_000, extraPersonPaise: 1_000 }],
+]);
+
+function toOrder(o: FakeOrder) {
+  return {
+    id: o.id,
+    receiptNumber: o.receiptNumber,
+    kind: o.kind,
+    status: o.status,
+    eventId: o.event.id,
+    eventTitle: o.event.title,
+    workspaceId: o.event.workspace.id,
+    workspaceName: o.event.workspace.name,
+    lines: o.lines,
+    amountPaise: o.amountPaise,
+    maxQuestions: o.maxQuestions,
+    maxPeople: o.maxPeople,
+    providerPaymentId: o.providerPaymentId,
+    applied: o.applied,
+    createdAt: o.createdAt,
+    paidAt: o.paidAt,
+    refundedAt: o.refundedAt,
+  };
+}
+
+/** The webhook arriving: marks it paid and applies what was bought. */
+function fulfil(o: FakeOrder) {
+  o.status = 'PAID';
+  o.paidAt = new Date().toISOString();
+  o.providerPaymentId = `pay_${o.id.slice(0, 12)}`;
+  o.applied = true;
+  if (o.kind === 'PUBLISH') o.event.status = 'PUBLISHED';
+  else o.event.maxPeople = o.maxPeople;
+}
+
+async function billingRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const path = url.pathname;
+  if (req.method === 'POST' && path === '/__fake/payments') {
+    const body = await readBody(req);
+    const id = str(body.workspaceId);
+    paymentsOn.add(id);
+    if (body.checkout === 'leave') leaveUnpaid.add(id);
+    else leaveUnpaid.delete(id);
+    return (send(res, 200, {}), true);
+  }
+  const admin = /^\/api\/v1\/admin\/(prices|orders)(?:\/([^/]+))?(?:\/(refund))?$/.exec(path);
+  if (admin) {
+    const me = sessionUser(req);
+    if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    if (me.role !== 'ADMIN') return (fail(res, 403, 'FORBIDDEN', 'Admins only.'), true);
+    if (admin[1] === 'prices' && req.method === 'GET')
+      return (
+        send(res, 200, {
+          prices: [...prices].map(([workspaceType, p]) => ({ workspaceType, ...p })),
+          paymentsOn: paymentsOn.size > 0,
+        }),
+        true
+      );
+    if (admin[1] === 'prices' && req.method === 'PUT' && admin[2] && prices.has(admin[2])) {
+      const body = await readBody(req);
+      const p = {
+        basePaise: Number(body.basePaise),
+        extraQuestionPaise: Number(body.extraQuestionPaise),
+        extraPersonPaise: Number(body.extraPersonPaise),
+      };
+      prices.set(admin[2], p);
+      return (send(res, 200, { workspaceType: admin[2], ...p }), true);
+    }
+    if (admin[1] === 'orders' && req.method === 'GET' && !admin[2]) {
+      const status = url.searchParams.get('status');
+      return (
+        send(res, 200, {
+          orders: orders
+            .filter((o) => !status || o.status === status)
+            .toReversed()
+            .map(toOrder),
+        }),
+        true
+      );
+    }
+    if (admin[1] === 'orders' && admin[3] === 'refund' && req.method === 'POST') {
+      const o = orders.find((x) => x.id === admin[2]);
+      if (!o) return (fail(res, 404, 'NOT_FOUND', 'No such order.'), true);
+      if (o.status !== 'PAID') return (fail(res, 409, 'CONFLICT', 'Only paid orders.'), true);
+      o.status = 'REFUNDED';
+      o.refundedAt = new Date().toISOString();
+      return (send(res, 200, toOrder(o)), true);
+    }
+    return false;
+  }
+  const m =
+    /^\/api\/v1\/workspaces\/([^/]+)\/(?:events\/([^/]+)\/orders|orders(?:\/([^/]+))?)$/.exec(path);
+  if (!m) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  const w = workspaces.find((x) => x.id === m[1] && x.owner === me);
+  if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+  if (m[2] && req.method === 'POST') {
+    const e = fakeEvents.find((x) => x.id === m[2] && x.workspace === w);
+    if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such event.'), true);
+    const body = await readBody(req);
+    let lines: FakeOrder['lines'];
+    let maxPeople = e.maxPeople;
+    if (body.kind === 'MORE_PLACES') {
+      maxPeople = Number(body.maxPeople);
+      if (!(maxPeople > e.maxPeople))
+        return (
+          fail(res, 400, 'VALIDATION_FAILED', 'Check the form.', {
+            fields: { maxPeople: `Enter more than ${e.maxPeople}.` },
+          }),
+          true
+        );
+      const extra = maxPeople - Math.max(30, e.maxPeople);
+      if (extra <= 0) {
+        e.maxPeople = maxPeople;
+        return (send(res, 200, { order: null, checkout: null }), true);
+      }
+      lines = [{ label: `${extra} extra people`, amountPaise: extra * 500 }];
+    } else {
+      const quote = quoteOf(e);
+      if (!paymentsOn.has(w.id))
+        return (fail(res, 503, 'PAID_EVENTS_OFF', 'Paid events are not available yet.'), true);
+      lines = quote.lines;
+    }
+    for (const o of orders) if (o.event === e && o.status === 'CREATED') o.status = 'EXPIRED';
+    const id = randomUUID();
+    const o: FakeOrder = {
+      id,
+      receiptNumber: `CP-${id.replaceAll('-', '').slice(-12).toUpperCase()}`,
+      kind: body.kind === 'MORE_PLACES' ? 'MORE_PLACES' : 'PUBLISH',
+      status: 'CREATED',
+      event: e,
+      lines,
+      amountPaise: lines.reduce((a, l) => a + l.amountPaise, 0),
+      maxQuestions: Math.max(3, e.questions.length),
+      maxPeople,
+      providerPaymentId: null,
+      applied: null,
+      createdAt: new Date().toISOString(),
+      paidAt: null,
+      refundedAt: null,
+    };
+    orders.push(o);
+    return (
+      send(res, 200, {
+        order: toOrder(o),
+        checkout: {
+          keyId: 'rzp_test_fake',
+          providerOrderId: `order_${leaveUnpaid.has(w.id) ? 'leave' : 'pay'}_${id.slice(0, 8)}`,
+          amountPaise: o.amountPaise,
+          currency: 'INR',
+          name: 'CodePlatform',
+          description: `${o.kind === 'PUBLISH' ? 'Publish' : 'More places'}: ${e.title}`,
+        },
+      }),
+      true
+    );
+  }
+  if (!m[3] && req.method === 'GET') {
+    const left = Math.max(0, 3 - (w.freeEventsUsed ?? 0));
+    return (
+      send(res, 200, {
+        orders: orders
+          .filter((o) => o.event.workspace === w && o.paidAt)
+          .toReversed()
+          .map(toOrder),
+        freeEventsLeft: left,
+      }),
+      true
+    );
+  }
+  const o = orders.find((x) => x.id === m[3] && x.event.workspace === w);
+  if (!o) return (fail(res, 404, 'NOT_FOUND', 'No such order.'), true);
+  if (req.method === 'GET') {
+    // The stubbed checkout said "paid": the webhook lands on the first look.
+    if (o.status === 'CREATED' && !leaveUnpaid.has(w.id)) fulfil(o);
+    return (send(res, 200, toOrder(o)), true);
+  }
+  if (req.method === 'DELETE') {
+    if (o.status === 'CREATED') o.status = 'EXPIRED';
+    return (res.writeHead(204).end(), true);
+  }
+  return false;
 }
 
 async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
@@ -2677,6 +2895,7 @@ createServer((req, res) => {
     if (await chatRoute(req, res)) return;
     if (await transferRoute(req, res)) return;
     if (await hiringRoute(req, res)) return;
+    if (await billingRoute(req, res)) return;
     if (await eventRoute(req, res)) return;
     if (await workspaceRoute(req, res)) return;
     if (await adminRoute(req, res)) return;

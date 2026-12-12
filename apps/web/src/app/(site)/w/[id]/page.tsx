@@ -9,6 +9,7 @@ import { EventList } from '@/features/events/event-list';
 import { NewEventForm } from '@/features/events/new-event-form';
 import { SettingsSection } from '@/features/settings/section';
 import { roleLabel, statusLabel, statusTone, typeLabel } from '@/features/workspaces/labels';
+import { PaymentsSection } from '@/features/billing/payments-section';
 import { TeamPanel } from '@/features/workspaces/team-panel';
 import { TransferPanel } from '@/features/workspaces/transfer-panel';
 import { CloseWorkspace, WorkspaceDetailsForm } from '@/features/workspaces/workspace-settings';
@@ -38,10 +39,11 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
   const isOwner = workspace.role === 'OWNER';
   const canEdit = workspace.role !== 'VIEWER' && workspace.status !== 'CLOSED';
   const hiring = workspace.type === 'COMPANY';
-  const [{ events: list }, { questions }, team] = await Promise.all([
+  const [{ events: list }, { questions }, team, payments] = await Promise.all([
     api.get('/api/v1/workspaces/{wid}/events', { params: { wid: id } }),
     api.get('/api/v1/authoring/questions', { query: { workspaceId: id } }),
     hiring ? api.get('/api/v1/workspaces/{id}/members', { params: { id } }) : null,
+    isOwner ? api.get('/api/v1/workspaces/{wid}/orders', { params: { wid: id } }) : null,
   ]);
   const verified = me.emails.some((e) => e.verified);
   const events = workspace.type === 'CONTEST' ? 'contests' : 'hiring tests';
@@ -144,6 +146,16 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
 
       {isOwner && (
         <>
+          {payments && (
+            <SettingsSection id="payments" title="Payments">
+              <PaymentsSection
+                list={payments}
+                workspaceId={id}
+                timeZone={me.user.timeZone}
+                noun={events}
+              />
+            </SettingsSection>
+          )}
           <SettingsSection id="details" title="Details">
             <WorkspaceDetailsForm workspace={workspace} />
           </SettingsSection>

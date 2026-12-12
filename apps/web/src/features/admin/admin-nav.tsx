@@ -10,6 +10,8 @@ const links = [
   { href: '/admin/weekly-contests', label: 'Weekly contests' },
   { href: '/admin/transfers', label: 'Transfers' },
   { href: '/admin/chat-reports', label: 'Chat reports' },
+  { href: '/admin/prices', label: 'Prices' },
+  { href: '/admin/payments', label: 'Payments' },
   { href: '/admin/audit-log', label: 'Audit log' },
   { href: '/admin/system', label: 'System' },
 ] as const;

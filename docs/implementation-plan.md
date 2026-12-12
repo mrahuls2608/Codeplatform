@@ -164,6 +164,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** every BILL criterion passes in Razorpay's test mode, and one small real payment has been made and refunded.
 
+✅ Phase 8 is built (8.1–8.4). Admin-set prices per account type, quotes that keep the price they were made at, Razorpay orders through its REST API (no SDK), Checkout loaded only when someone pays, signed webhooks handled once each, a server check for missed webhooks every 5 minutes, more places bought at the published rate, a payment list and printable receipts for owners, and refunds by admins with a reason. Without Razorpay keys the API still starts and only paid events are turned off. Still open: Razorpay test-mode checks and one small real payment and refund, which need your keys (step 4d of `apps/web/deploy/README.md`).
+
 ### Phase 9: Launch
 
 | Task | Size | Covers |
