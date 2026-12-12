@@ -146,9 +146,10 @@ test.describe('hiring tests (HIRE-2 to HIRE-7)', () => {
     await page.evaluate(() => {
       const data = new DataTransfer();
       data.setData('text/plain', 'x'.repeat(42));
-      document.body.dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: data, bubbles: true }),
-      );
+      // Firefox ignores clipboardData passed to the constructor, so set it on the event.
+      const event = new ClipboardEvent('paste', { bubbles: true });
+      Object.defineProperty(event, 'clipboardData', { value: data });
+      document.body.dispatchEvent(event);
     });
     await page.getByRole('button', { name: 'Finish' }).click();
     await page

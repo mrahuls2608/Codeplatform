@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 const port = 3100;
 /** The fake API (tests/support/fake-api.ts) and, in the full-stack test, the real one. */
 const apiPort = 3101;
+/** Nightly WebKit only: tests/support/https-proxy.ts in front of the web app. */
+const httpsPort = 3443;
 
 /**
  * Browser tests run against a production build (`pnpm build` first, with
@@ -33,10 +35,14 @@ export default defineConfig({
     ...(process.env.ALL_BROWSERS
       ? [
           { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-          // WebKit treats http://localhost as secure for the Secure session cookie; 127.0.0.1 failed.
+          // Over HTTPS like production: WebKit on Linux drops Secure cookies on HTTP.
           {
             name: 'webkit',
-            use: { ...devices['Desktop Safari'], baseURL: `http://localhost:${port}` },
+            use: {
+              ...devices['Desktop Safari'],
+              baseURL: `https://localhost:${httpsPort}`,
+              ignoreHTTPSErrors: true,
+            },
           },
         ]
       : []),
@@ -59,5 +65,15 @@ export default defineConfig({
         API_INTERNAL_URL: `http://127.0.0.1:${apiPort}`,
       },
     },
+    ...(process.env.ALL_BROWSERS
+      ? [
+          {
+            command: 'node tests/support/https-proxy.ts',
+            port: httpsPort,
+            reuseExistingServer: !process.env.CI,
+            env: { WEB_PORT: String(port), HTTPS_PROXY_PORT: String(httpsPort) },
+          },
+        ]
+      : []),
   ],
 });

@@ -56,11 +56,18 @@ jobs:
           API_INTERNAL_URL: http://127.0.0.1:3101
       - name: Install ${{ matrix.browser }}
         run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      # WebKit runs over HTTPS (tests/support/https-proxy.ts), with a certificate made here.
+      - name: Test certificate
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+            -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem"
       # One worker: tests that open several windows crashed Firefox when two ran at once.
       - name: Browser tests
         run: pnpm test:e2e --project ${{ matrix.browser }} --workers 1
         env:
           ALL_BROWSERS: '1'
+          TLS_CERT: ${{ runner.temp }}/cert.pem
+          TLS_KEY: ${{ runner.temp }}/key.pem
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@v4
