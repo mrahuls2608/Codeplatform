@@ -8,3 +8,4 @@ export * from './attempts.js';
 export * from './ops.js';
 export * from './workspaces.js';
 export * from './events.js';
+export * from './chat.js';

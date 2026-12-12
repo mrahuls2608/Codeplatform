@@ -1,3 +1,13 @@
+import {
+  chatMessageSchema,
+  chatPageSchema,
+  chatQuerySchema,
+  chatReportListSchema,
+  postMessageBodySchema,
+  reportBodySchema,
+  resolveReportBodySchema,
+  roomSchema,
+} from './chat.js';
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import {
@@ -1428,6 +1438,93 @@ export function buildOpenApiDocument() {
     request: { params: z.object({ username: z.string() }) },
     responses: {
       200: { description: 'History, oldest first', content: json(ratingHistorySchema) },
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  const chatRoom = z.object({ room: roomSchema });
+  const chatErrors = {
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_REGISTERED; BEING_TESTED'),
+    404: error('NOT_FOUND'),
+  };
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/chat/{room}/messages',
+    tags: ['Chat'],
+    summary:
+      'The room and up to 50 messages, oldest first; ?after= catches up, ?before= reads back',
+    request: { params: chatRoom, query: chatQuerySchema },
+    responses: { 200: { description: 'Messages', content: json(chatPageSchema) }, ...chatErrors },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/chat/{room}/stream',
+    tags: ['Chat'],
+    summary:
+      'Server-Sent Events: `message` (a ChatMessage), `deleted` ({ id }), `closed` ({ reason }). Send Last-Event-ID to catch up.',
+    request: { params: chatRoom },
+    responses: {
+      200: {
+        description: 'An event stream',
+        content: { 'text/event-stream': { schema: z.string() } },
+      },
+      ...chatErrors,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/chat/{room}/messages',
+    tags: ['Chat'],
+    summary: 'Post; verified email, 10 a minute, not while muted or while a contest runs',
+    request: { params: chatRoom, body: { content: json(postMessageBodySchema) } },
+    responses: {
+      201: { description: 'Posted', content: json(chatMessageSchema) },
+      ...chatErrors,
+      403: error('EMAIL_NOT_VERIFIED; MUTED (fields.mutedUntil); CHAT_CLOSED; NOT_ALLOWED'),
+      429: error('TOO_MANY_REQUESTS'),
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/chat/messages/{id}',
+    tags: ['Chat'],
+    summary: 'Delete: the author, an admin, or the people running the contest',
+    request: { params: z.object({ id: z.uuid() }) },
+    responses: { 204: { description: 'Deleted' }, ...chatErrors, 403: error('NOT_ALLOWED') },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/chat/messages/{id}/report',
+    tags: ['Chat'],
+    summary: 'Report someone else’s message, once',
+    request: { params: z.object({ id: z.uuid() }), body: { content: json(reportBodySchema) } },
+    responses: { 204: { description: 'Reported' }, ...chatErrors, 403: error('NOT_ALLOWED') },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/chat-reports',
+    tags: ['Chat'],
+    summary: 'Open reports, oldest first (admins)',
+    responses: {
+      200: { description: 'Reports', content: json(chatReportListSchema) },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED'),
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/admin/chat-reports/{id}/resolve',
+    tags: ['Chat'],
+    summary: 'Close every open report on the message; optionally delete it and mute its author',
+    request: {
+      params: z.object({ id: z.uuid() }),
+      body: { content: json(resolveReportBodySchema) },
+    },
+    responses: {
+      204: { description: 'Resolved' },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED'),
       404: error('NOT_FOUND'),
     },
   });

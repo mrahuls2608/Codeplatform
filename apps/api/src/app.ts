@@ -13,6 +13,7 @@ import type { Logger } from './logger.js';
 import { accountRoutes } from './modules/account/index.js';
 import { eventRoutes, weeklyRoutes } from './modules/events/index.js';
 import { ratingRoutes } from './modules/ratings/index.js';
+import { ChatHub, chatRoutes } from './modules/chat/index.js';
 import { contestRoutes } from './modules/contests/index.js';
 import { workspaceRoutes } from './modules/workspaces/index.js';
 import { adminRoutes } from './modules/admin/index.js';
@@ -35,6 +36,8 @@ export type AppDependencies = {
   mailer: Mailer;
   /** Google and GitHub, when their keys are set. */
   oauthProviders: OAuthProviders;
+  /** Open chat streams; tests pass their own to control the timers. */
+  chatHub?: ChatHub;
 };
 
 /**
@@ -47,8 +50,11 @@ export function createApp({
   logger,
   mailer,
   oauthProviders,
+  chatHub = new ChatHub(),
 }: AppDependencies): Express {
   const app = express();
+  // The server closes open chat streams on shutdown.
+  app.locals.chatHub = chatHub;
 
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -128,6 +134,7 @@ export function createApp({
   api.use(contestRoutes({ db: database.db }));
   api.use(weeklyRoutes({ db: database.db }));
   api.use(ratingRoutes({ db: database.db }));
+  api.use(chatRoutes({ db: database.db, hub: chatHub }));
   api.use(workspaceRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);

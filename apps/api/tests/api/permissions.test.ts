@@ -140,6 +140,14 @@ const table: Record<string, Who> = {
   'GET /api/v1/attempts/:id/report': 'user',
   'PATCH /api/v1/attempts/:id/notes': 'user',
 
+  'GET /api/v1/chat/:room/messages': 'user',
+  'GET /api/v1/chat/:room/stream': 'user',
+  'POST /api/v1/chat/:room/messages': 'user',
+  'DELETE /api/v1/chat/messages/:id': 'user',
+  'POST /api/v1/chat/messages/:id/report': 'user',
+  'GET /api/v1/admin/chat-reports': 'admin',
+  'POST /api/v1/admin/chat-reports/:id/resolve': 'admin',
+
   'POST /api/v1/internal/judge/claim': 'judge',
   'GET /api/v1/internal/judge/questions/:id/tests': 'judge',
   'POST /api/v1/internal/judge/jobs/:submissionId/heartbeat': 'judge',
@@ -206,7 +214,8 @@ describe('permission table', () => {
       .replace(':slug', 'no-such-question')
       .replace(':number', '1')
       .replace(':position', '1')
-      .replace(':questionId', randomUUID());
+      .replace(':questionId', randomUUID())
+      .replace(':room', 'question-no-such-question');
 
   test.each(Object.entries(table))('%s is for %s', async (route, who) => {
     const [method, path] = route.split(' ') as [string, string];

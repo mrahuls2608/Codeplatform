@@ -99,6 +99,13 @@
       "when": 1797035934075,
       "tag": "0013_create_rating_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797038163071,
+      "tag": "0014_create_chat",
+      "breakpoints": true
     }
   ]
 }

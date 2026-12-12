@@ -281,15 +281,19 @@ These work for a user's own proposals, a workspace's questions and, for admins, 
 
 ## 10. Chat
 
-`:room` is `question-<id>` or `contest-<id>`.
+`:room` is `question-<slug>` or `contest-<slug>`. Message bodies are plain text: the API stores and returns them as sent, and pages must never render them as HTML.
 
 | Method and path | Who | What it does |
 | --- | --- | --- |
-| `GET /chat/:room/messages` | User with access | Newest first; `?after=` for missed messages |
-| `GET /chat/:room/stream` | User with access | Server-Sent Events: `message`, `deleted`, `closed` |
-| `POST /chat/:room/messages` | Verified, with access | `{ body, announcement? }` |
-| `DELETE /chat/messages/:id` | Author, Admin, or Contest in its own room | Deletes it |
-| `POST /chat/messages/:id/report` | User with access | `{ reason }` |
+| `GET /chat/:room/messages` | User with access | `{ room, items, hasMore }`: the 50 newest, oldest first. `?before=<id>` pages back; `?after=<id>` returns up to 200 missed messages |
+| `GET /chat/:room/stream` | User with access | Server-Sent Events: `message`, `deleted`, `closed`. Sends what was missed after `Last-Event-ID`; access is checked again every minute |
+| `POST /chat/:room/messages` | Verified, with access | `{ body (1–1000), announcement? }`. 10 a minute. `MUTED` (with `fields.mutedUntil`), `CHAT_CLOSED` while a contest runs, announcements by organizers only |
+| `DELETE /chat/messages/:id` | Author, Admin, or the contest's organizers in its room | Deletes it |
+| `POST /chat/messages/:id/report` | User with access, not the author | `{ reason }`; a second report by the same person does nothing |
+| `GET /admin/chat-reports` | Admin | Open reports, one row per message, with a count |
+| `POST /admin/chat-reports/:id/resolve` | Admin | `{ deleteMessage, muteUntil?, reason }`; closes every open report on that message |
+
+Access: question rooms are open to signed-in users except while that question is in their running mock test (`BEING_TESTED`). Contest rooms are for registered people and the contest's organizers (`NOT_REGISTERED` otherwise); hiring tests have no chat.
 
 ## 11. Rankings
 

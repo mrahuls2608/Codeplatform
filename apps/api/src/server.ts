@@ -43,6 +43,8 @@ function start(): void {
     }, shutdownGraceMs);
     force.unref();
 
+    // Event streams never end on their own; close them so the server can stop.
+    (app.locals.chatHub as { close: () => void }).close();
     server.close(() => {
       mailer.close();
       database.close().then(
