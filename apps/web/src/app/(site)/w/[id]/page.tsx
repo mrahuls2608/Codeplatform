@@ -9,6 +9,7 @@ import { EventList } from '@/features/events/event-list';
 import { NewEventForm } from '@/features/events/new-event-form';
 import { SettingsSection } from '@/features/settings/section';
 import { roleLabel, statusLabel, statusTone, typeLabel } from '@/features/workspaces/labels';
+import { TeamPanel } from '@/features/workspaces/team-panel';
 import { TransferPanel } from '@/features/workspaces/transfer-panel';
 import { CloseWorkspace, WorkspaceDetailsForm } from '@/features/workspaces/workspace-settings';
 import { ApiError } from '@/lib/api-client';
@@ -37,9 +38,10 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
   const isOwner = workspace.role === 'OWNER';
   const canEdit = workspace.role !== 'VIEWER' && workspace.status !== 'CLOSED';
   const hiring = workspace.type === 'COMPANY';
-  const [{ events: list }, { questions }] = await Promise.all([
+  const [{ events: list }, { questions }, team] = await Promise.all([
     api.get('/api/v1/workspaces/{wid}/events', { params: { wid: id } }),
     api.get('/api/v1/authoring/questions', { query: { workspaceId: id } }),
+    hiring ? api.get('/api/v1/workspaces/{id}/members', { params: { id } }) : null,
   ]);
   const verified = me.emails.some((e) => e.verified);
   const events = workspace.type === 'CONTEST' ? 'contests' : 'hiring tests';
@@ -129,6 +131,16 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
             </Notice>
           ))}
       </SettingsSection>
+
+      {team && (
+        <SettingsSection
+          id="team"
+          title="Team"
+          intro="Recruiters build tests and invite candidates. Viewers see results."
+        >
+          <TeamPanel workspaceId={id} team={team} isOwner={isOwner} myId={me.user.id} />
+        </SettingsSection>
+      )}
 
       {isOwner && (
         <>

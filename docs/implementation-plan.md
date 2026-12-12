@@ -151,6 +151,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** a friendly company runs a free test with at least 10 people and can use the results.
 
+✅ Phase 7 is built (7.1–7.6). Company teams with recruiter and viewer roles, hiring tests that mix the account's own questions with global ones (with a warning), invites by pasted list or CSV checked before sending, a start page with the recording notice and consent, one timed attempt per candidate with tab-switch and paste signals and no score shown to them, a ranked list with CSV and per-candidate reports, and deletion on request or 180 days after the test closes. Still open: the trial with a friendly company, which needs the servers.
+
 ### Phase 8: Payments
 
 | Task | Size | Covers |

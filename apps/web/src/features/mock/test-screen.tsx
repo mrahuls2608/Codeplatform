@@ -39,7 +39,9 @@ export function TestScreen({
   const current = attempt.questions[index]!;
   const total = attempt.questions.length;
   const answered = attempt.questions.filter((q) => isAnswered(attempt, q, submitted)).length;
-  const reportHref = `/mock-tests/${attempt.id}/report`;
+  const hiring = attempt.kind === 'HIRING';
+  // Candidates never see a report (HIRE-6).
+  const reportHref = hiring ? '/hiring/finished' : `/mock-tests/${attempt.id}/report`;
 
   // Coding questions already submitted in this test, for the answered marks.
   useEffect(() => {
@@ -51,17 +53,23 @@ export function TestScreen({
 
   // Seconds each question is on screen while the page is visible (AC-MOCK-5.1).
   const seen = useRef(new Map<string, number>());
+  // Hiring tests: tab switches and paste lengths, never the pasted text (HIRE-4).
+  const signals = useRef<{ questionId: string; kind: 'TAB_HIDDEN' | 'PASTE'; size?: number }[]>([]);
   const flush = useCallback(() => {
-    for (const [questionId, seconds] of seen.current) {
-      if (seconds < 1) continue;
+    const pending = signals.current.splice(0);
+    const ids = new Set([...seen.current.keys(), ...pending.map((p) => p.questionId)]);
+    for (const questionId of ids) {
+      const seconds = Math.min(seen.current.get(questionId) ?? 0, 300);
+      const mine = pending
+        .filter((p) => p.questionId === questionId)
+        .map(({ kind, size }) => (size === undefined ? { kind } : { kind, size }));
+      if (seconds < 1 && mine.length === 0) continue;
       seen.current.set(questionId, 0);
       void api
         .post(
           '/api/v1/attempts/{id}/activity',
-          { questionId, seconds: Math.min(seconds, 300) },
-          {
-            params: { id: attempt.id },
-          },
+          { questionId, seconds, ...(mine.length > 0 && { signals: mine }) },
+          { params: { id: attempt.id } },
         )
         .catch(() => undefined);
     }
@@ -75,14 +83,25 @@ export function TestScreen({
       seen.current.set(currentId, (seen.current.get(currentId) ?? 0) + 1);
       if (++ticks % REPORT_EVERY === 0) flush();
     }, 1000);
-    const hide = () => document.visibilityState === 'hidden' && flush();
+    const hide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      if (hiring) signals.current.push({ questionId: currentId, kind: 'TAB_HIDDEN' });
+      flush();
+    };
+    const paste = (e: ClipboardEvent) => {
+      if (!hiring) return;
+      const size = e.clipboardData?.getData('text').length ?? 0;
+      signals.current.push({ questionId: currentId, kind: 'PASTE', size });
+    };
     document.addEventListener('visibilitychange', hide);
+    document.addEventListener('paste', paste, true);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', hide);
+      document.removeEventListener('paste', paste, true);
       flush();
     };
-  }, [currentId, flush]);
+  }, [currentId, flush, hiring]);
 
   const finish = useCallback(async () => {
     setFinishing(true);

@@ -8,6 +8,8 @@ async function axe(page: Page) {
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== 'running'),
   );
+  // Next streams the <title> in after a refresh; check the settled page.
+  await page.waitForFunction(() => document.title !== '');
   const violations = (
     await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

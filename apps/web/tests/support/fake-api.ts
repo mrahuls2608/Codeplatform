@@ -644,8 +644,14 @@ async function workspaceRoute(req: IncomingMessage, res: ServerResponse): Promis
   }
 
   const [, , , , id, action] = url.pathname.split('/');
-  const w = workspaces.find((x) => x.id === id && x.owner === me && x.status !== 'CLOSED');
+  const member = teams
+    .get(id ?? '')
+    ?.members.find((x) => x.user === me && req.method === 'GET' && !action);
+  const w = workspaces.find(
+    (x) => x.id === id && (x.owner === me || member) && x.status !== 'CLOSED',
+  );
   if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+  if (member) return (send(res, 200, { ...toWorkspace(w), role: member.role }), true);
   if (req.method === 'GET' && !action) return (send(res, 200, toWorkspace(w)), true);
   if (req.method === 'PATCH' && !action) {
     const body = await readBody(req);
@@ -1223,6 +1229,8 @@ type FakeAttempt = {
   seconds: Map<string, number>;
   notes: string;
   score: number | null;
+  kind?: 'MOCK' | 'HIRING';
+  signals?: { kind: 'TAB_HIDDEN' | 'PASTE'; questionId: string; size: number | null }[];
 };
 const attempts: FakeAttempt[] = [];
 const codingPoints = { EASY: 10, MEDIUM: 20, HARD: 30 } as const;
@@ -1276,7 +1284,7 @@ function mockChoice(user: User, body: Record<string, unknown>) {
 function viewOf(a: FakeAttempt) {
   return {
     id: a.id,
-    kind: 'MOCK',
+    kind: a.kind ?? 'MOCK',
     startedAt: a.startedAt,
     deadlineAt: a.deadlineAt,
     finishedAt: a.finishedAt,
@@ -1321,6 +1329,387 @@ function viewOf(a: FakeAttempt) {
       secondsSpent: a.seconds.get(questionId) ?? 0,
     })),
   };
+}
+
+type FakeMember = { user: User; role: 'RECRUITER' | 'VIEWER' };
+type FakeMemberInvite = { id: string; email: string; role: 'RECRUITER' | 'VIEWER'; token: string };
+const teams = new Map<string, { members: FakeMember[]; invites: FakeMemberInvite[] }>();
+const teamOf = (wid: string) => {
+  if (!teams.has(wid)) teams.set(wid, { members: [], invites: [] });
+  return teams.get(wid)!;
+};
+type FakeInvite = {
+  id: string;
+  eventId: string;
+  email: string;
+  token: string;
+  attemptId: string | null;
+};
+const hiringInvites: FakeInvite[] = [];
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const notice = [
+  'We record when you switch away from this tab and when you paste, and how much you paste.',
+  'Your code, answers and time on each question go to the company.',
+  'The company sees your results; we delete them 180 days after the test closes.',
+];
+
+/** Company teams and hiring tests (HIRE-1 to HIRE-7), close to the real API. */
+async function hiringRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const path = url.pathname;
+  if (req.method === 'GET' && path === '/__fake/hiring-tokens')
+    return (
+      send(res, 200, {
+        member: [...teams.values()].flatMap((t) =>
+          t.invites.map((i) => ({ email: i.email, token: i.token })),
+        ),
+        hiring: hiringInvites.map((i) => ({ email: i.email, token: i.token })),
+      }),
+      true
+    );
+  const team =
+    /^\/api\/v1\/workspaces\/([^/]+)\/(?:members(?:\/([^/]+))?|member-invites\/([^/]+))$/.exec(
+      path,
+    );
+  const hire =
+    /^\/api\/v1\/workspaces\/([^/]+)\/events\/([^/]+)\/(invites|candidates)(?:\/(check|[^/]+))?$/.exec(
+      path,
+    );
+  const tok = /^\/api\/v1\/hiring-invites\/([^/]+)(\/start)?$/.exec(path);
+  const accept = path === '/api/v1/member-invites/accept';
+  if (!team && !hire && !tok && !accept) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  const notFound = () => (fail(res, 404, 'NOT_FOUND', "This doesn't exist."), true);
+
+  if (accept) {
+    const token = str((await readBody(req)).token);
+    for (const [wid, t] of teams) {
+      const i = t.invites.find((x) => x.token === token);
+      if (!i) continue;
+      if (i.email !== me.email)
+        return (
+          fail(
+            res,
+            403,
+            'NOT_ALLOWED',
+            `This invitation is for ${i.email}. Sign in with that address.`,
+          ),
+          true
+        );
+      t.invites = t.invites.filter((x) => x !== i);
+      t.members.push({ user: me, role: i.role });
+      const w = workspaces.find((x) => x.id === wid)!;
+      return (send(res, 200, { workspaceId: wid, workspaceName: w.name, role: i.role }), true);
+    }
+    return (fail(res, 400, 'BAD_TOKEN', 'This link has expired or was already used.'), true);
+  }
+
+  if (team) {
+    const w = workspaces.find((x) => x.id === team[1] && x.type === 'COMPANY');
+    const t = teamOf(team[1]!);
+    if (!w || (w.owner !== me && !t.members.some((m) => m.user === me))) return notFound();
+    const owner = w.owner === me;
+    const denied = () => (
+      fail(res, 403, 'NOT_ALLOWED', 'Only the owner can change the team.'),
+      true
+    );
+    if (req.method === 'GET' && !team[2] && !team[3])
+      return (
+        send(res, 200, {
+          members: [
+            { userId: w.owner.id, username: w.owner.username, email: w.ownerEmail, role: 'OWNER' },
+            ...t.members.map((m) => ({
+              userId: m.user.id,
+              username: m.user.username,
+              email: m.user.email,
+              role: m.role,
+            })),
+          ],
+          invites: t.invites.map((i) => ({
+            id: i.id,
+            email: i.email,
+            role: i.role,
+            expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(),
+          })),
+        }),
+        true
+      );
+    if (!owner) return denied();
+    if (req.method === 'POST') {
+      const body = await readBody(req);
+      const email = str(body.email).trim().toLowerCase();
+      if (!emailRe.test(email))
+        return (
+          fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+            fields: { email: 'Enter their email.' },
+          }),
+          true
+        );
+      t.invites = t.invites.filter((i) => i.email !== email);
+      const i = {
+        id: randomUUID(),
+        email,
+        role: body.role === 'VIEWER' ? ('VIEWER' as const) : ('RECRUITER' as const),
+        token: randomUUID() + randomUUID(),
+      };
+      t.invites.push(i);
+      return (
+        send(res, 201, { id: i.id, email, role: i.role, expiresAt: new Date().toISOString() }),
+        true
+      );
+    }
+    if (team[3]) {
+      t.invites = t.invites.filter((i) => i.id !== team[3]);
+      return (send(res, 204), true);
+    }
+    const m = t.members.find((x) => x.user.id === team[2]);
+    if (!m) return notFound();
+    if (req.method === 'PATCH') {
+      m.role = (await readBody(req)).role === 'VIEWER' ? 'VIEWER' : 'RECRUITER';
+      return (
+        send(res, 200, {
+          userId: m.user.id,
+          username: m.user.username,
+          email: m.user.email,
+          role: m.role,
+        }),
+        true
+      );
+    }
+    t.members = t.members.filter((x) => x !== m);
+    return (send(res, 204), true);
+  }
+
+  if (tok) {
+    const i = hiringInvites.find((x) => x.token === tok[1]);
+    const e = i && fakeEvents.find((x) => x.id === i.eventId);
+    if (!i || !e)
+      return (fail(res, 404, 'NOT_FOUND', 'This link has expired or doesn’t exist.'), true);
+    if (i.email !== me.email)
+      return (
+        fail(
+          res,
+          403,
+          'NOT_ALLOWED',
+          `This invitation is for ${i.email}. Sign in with that address, or add it to your account.`,
+        ),
+        true
+      );
+    const a = i.attemptId ? attempts.find((x) => x.id === i.attemptId) : undefined;
+    if (a) closeIfExpired(a);
+    const now = Date.now();
+    const state = a
+      ? a.finishedAt
+        ? 'FINISHED'
+        : 'IN_PROGRESS'
+      : now < Date.parse(e.startsAt)
+        ? 'NOT_OPEN'
+        : now >= Date.parse(e.endsAt)
+          ? 'CLOSED'
+          : 'OPEN';
+    if (req.method === 'GET')
+      return (
+        send(res, 200, {
+          company: e.workspace.name,
+          title: e.title,
+          description: e.description,
+          durationMinutes: e.durationMinutes ?? 60,
+          opensAt: e.startsAt,
+          closesAt: e.endsAt,
+          questionCount: e.questions.length,
+          state,
+          attemptId: i.attemptId,
+          notice,
+          serverTime: new Date().toISOString(),
+        }),
+        true
+      );
+    if ((await readBody(req)).consent !== true)
+      return (fail(res, 400, 'VALIDATION_FAILED', 'Agree to the notice to start.'), true);
+    if (state !== 'OPEN')
+      return (fail(res, 409, 'ATTEMPT_FINISHED', 'You can’t start this test now.'), true);
+    const minutes = e.durationMinutes ?? 60;
+    const mcq = fakeMcqs[0]!;
+    const n: FakeAttempt = {
+      id: randomUUID(),
+      userId: me.id,
+      kind: 'HIRING',
+      signals: [],
+      startedAt: new Date(now).toISOString(),
+      deadlineAt: new Date(now + minutes * 60_000).toISOString(),
+      finishedAt: null,
+      minutes,
+      questions: [{ type: 'MCQ', id: mcq.id, points: 10 }],
+      answers: new Map(),
+      seconds: new Map(),
+      notes: '',
+      score: null,
+    };
+    attempts.push(n);
+    i.attemptId = n.id;
+    return (send(res, 201, { attemptId: n.id }), true);
+  }
+
+  const w = workspaces.find((x) => x.id === hire![1] && x.type === 'COMPANY');
+  const e = w && fakeEvents.find((x) => x.id === hire![2] && x.workspace === w);
+  if (!w || !e || (w.owner !== me && !teamOf(w.id).members.some((m) => m.user === me)))
+    return notFound();
+  const mine = hiringInvites.filter((i) => i.eventId === e.id);
+  const placesLeft = e.maxPeople - mine.length;
+  const stateOf = (i: FakeInvite) => {
+    const a = i.attemptId ? attempts.find((x) => x.id === i.attemptId) : undefined;
+    if (a) closeIfExpired(a);
+    return {
+      a,
+      state: !a
+        ? ('INVITED' as const)
+        : a.finishedAt
+          ? ('FINISHED' as const)
+          : ('IN_PROGRESS' as const),
+    };
+  };
+  const max = e.questions.length * 10 || 10;
+
+  if (hire![3] === 'invites') {
+    if (req.method === 'GET' && !hire![4])
+      return (
+        send(res, 200, {
+          placesLeft,
+          invites: mine.map((i) => ({
+            id: i.id,
+            email: i.email,
+            state: stateOf(i).state,
+            attemptId: i.attemptId,
+            sentAt: new Date().toISOString(),
+          })),
+        }),
+        true
+      );
+    if (req.method === 'DELETE') {
+      const i = mine.find((x) => x.id === hire![4] && !x.attemptId);
+      if (!i) return notFound();
+      hiringInvites.splice(hiringInvites.indexOf(i), 1);
+      return (send(res, 204), true);
+    }
+    const list = ((await readBody(req)).emails as string[]).map((x) => x.trim().toLowerCase());
+    const seen = new Set<string>();
+    const out = {
+      valid: [] as string[],
+      invalid: [] as string[],
+      repeated: [] as string[],
+      alreadyInvited: [] as string[],
+      placesLeft,
+    };
+    for (const x of list) {
+      if (!emailRe.test(x)) out.invalid.push(x);
+      else if (seen.has(x)) out.repeated.push(x);
+      else if (mine.some((i) => i.email === x)) out.alreadyInvited.push(x);
+      else out.valid.push(x);
+      seen.add(x);
+    }
+    if (hire![4] === 'check') return (send(res, 200, out), true);
+    if (out.invalid.length)
+      return (fail(res, 400, 'VALIDATION_FAILED', 'Some addresses aren’t valid.'), true);
+    for (const x of out.valid)
+      hiringInvites.push({
+        id: randomUUID(),
+        eventId: e.id,
+        email: x,
+        token: randomUUID() + randomUUID(),
+        attemptId: null,
+      });
+    for (const x of out.alreadyInvited)
+      mine.find((i) => i.email === x)!.token = randomUUID() + randomUUID();
+    return (send(res, 201, { sent: out.valid.length + out.alreadyInvited.length }), true);
+  }
+
+  // candidates
+  const rows = mine.map((i) => {
+    const { a, state } = stateOf(i);
+    const user = a && [...users.values()].find((u) => u.id === a.userId);
+    const signals = a?.signals ?? [];
+    return {
+      rank: null as number | null,
+      attemptId: i.attemptId,
+      inviteId: i.id,
+      email: i.email,
+      username: user?.username ?? null,
+      state,
+      score: a?.finishedAt ? (a.score ?? 0) : null,
+      maxScore: max,
+      startedAt: a?.startedAt ?? null,
+      secondsUsed: a
+        ? Math.round(
+            ((a.finishedAt ? Date.parse(a.finishedAt) : Date.now()) - Date.parse(a.startedAt)) /
+              1000,
+          )
+        : null,
+      tabSwitches: signals.filter((x) => x.kind === 'TAB_HIDDEN').length,
+      pastes: signals.filter((x) => x.kind === 'PASTE').length,
+    };
+  });
+  rows
+    .filter((r) => r.state === 'FINISHED')
+    .sort((x, y) => (y.score ?? 0) - (x.score ?? 0))
+    .forEach((r, k) => (r.rank = k + 1));
+  if (!hire![4])
+    return (
+      send(res, 200, {
+        maxScore: max,
+        closesAt: e.endsAt,
+        deleteAfter: new Date(Date.parse(e.endsAt) + 180 * 864e5).toISOString(),
+        items: rows,
+      }),
+      true
+    );
+  const inv = mine.find((i) => i.attemptId === hire![4]);
+  const a = inv && attempts.find((x) => x.id === inv.attemptId);
+  if (!inv || !a) return notFound();
+  if (req.method === 'DELETE') {
+    if (w.owner !== me)
+      return (fail(res, 403, 'NOT_ALLOWED', 'Only the owner can delete candidate data.'), true);
+    hiringInvites.splice(hiringInvites.indexOf(inv), 1);
+    attempts.splice(attempts.indexOf(a), 1);
+    return (send(res, 204), true);
+  }
+  const earned = earnedOf(a);
+  return (
+    send(res, 200, {
+      attemptId: a.id,
+      email: inv.email,
+      username: [...users.values()].find((u) => u.id === a.userId)?.username ?? '',
+      startedAt: a.startedAt,
+      finishedAt: a.finishedAt,
+      deadlineAt: a.deadlineAt,
+      score: a.score ?? 0,
+      maxScore: max,
+      questions: a.questions.map((q, k) => {
+        const mcq = fakeMcqs.find((x) => x.id === q.id)!;
+        const chosen = a.answers.get(q.id) ?? [];
+        return {
+          position: k + 1,
+          type: 'MCQ' as const,
+          title: mcq.title,
+          points: q.points,
+          earned: earned[k] ?? 0,
+          secondsSpent: a.seconds.get(q.id) ?? 0,
+          verdict: null,
+          submits: null,
+          code: null,
+          language: null,
+          options: mcq.options.map((o) => ({
+            position: o.position,
+            body: o.body,
+            isCorrect: o.isCorrect,
+            chosen: chosen.includes(o.position),
+          })),
+        };
+      }),
+      signals: (a.signals ?? []).map((x) => ({ ...x, occurredAt: new Date().toISOString() })),
+    }),
+    true
+  );
 }
 
 /** Mock tests and attempts; false when the route isn't one of them. */
@@ -1425,6 +1814,9 @@ async function mockRoute(req: IncomingMessage, res: ServerResponse): Promise<boo
     const body = await readBody(req);
     const id = str(body.questionId);
     a.seconds.set(id, (a.seconds.get(id) ?? 0) + Number(body.seconds ?? 0));
+    if (a.kind === 'HIRING' && Array.isArray(body.signals))
+      for (const x of body.signals as { kind: 'TAB_HIDDEN' | 'PASTE'; size?: number }[])
+        (a.signals ??= []).push({ kind: x.kind, questionId: id, size: x.size ?? null });
     return (send(res, 204), true);
   }
   if (req.method === 'POST' && action === 'finish') {
@@ -1910,7 +2302,13 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
   if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
   const w = weeklyPath
     ? weeklyWorkspace
-    : workspaces.find((x) => x.id === m[1] && x.owner === me && m[1] !== 'weekly');
+    : workspaces.find(
+        (x) =>
+          x.id === m[1] &&
+          m[1] !== 'weekly' &&
+          (x.owner === me ||
+            (req.method === 'GET' && teams.get(x.id)?.members.some((y) => y.user === me))),
+      );
   if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
   if (!m[2]) {
     if (req.method === 'GET')
@@ -2278,6 +2676,7 @@ createServer((req, res) => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
     if (await chatRoute(req, res)) return;
     if (await transferRoute(req, res)) return;
+    if (await hiringRoute(req, res)) return;
     if (await eventRoute(req, res)) return;
     if (await workspaceRoute(req, res)) return;
     if (await adminRoute(req, res)) return;

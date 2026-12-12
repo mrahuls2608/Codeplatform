@@ -7,6 +7,8 @@ import { serverApi } from '@/features/auth/server-api';
 import { EventEditor } from '@/features/events/event-editor';
 import { eventStatusLabel, eventStatusTone } from '@/features/events/labels';
 import { ResultsSection } from '@/features/events/results-section';
+import { CandidatesSection } from '@/features/hiring/candidates-section';
+import { InvitesPanel } from '@/features/hiring/invites-panel';
 import { ApiError } from '@/lib/api-client';
 import { Badge } from '@/ui/badge';
 
@@ -50,6 +52,19 @@ export default async function EventPage({ params }: PageProps<'/w/[id]/events/[e
         })
       : null;
 
+  const hiringLive = event.kind === 'HIRING' && event.status !== 'DRAFT';
+  const [invites, candidates] = hiringLive
+    ? await Promise.all([
+        api.get('/api/v1/workspaces/{wid}/events/{id}/invites', {
+          params: { wid: id, id: eventId },
+        }),
+        api.get('/api/v1/workspaces/{wid}/events/{id}/candidates', {
+          params: { wid: id, id: eventId },
+        }),
+      ])
+    : [null, null];
+  const open = event.status === 'PUBLISHED' && new Date(event.endsAt) > new Date();
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <Link href={`/w/${id}#events`} className="text-small">
@@ -81,6 +96,21 @@ export default async function EventPage({ params }: PageProps<'/w/[id]/events/[e
           )
         }
       />
+      {invites && (
+        <InvitesPanel
+          workspaceId={id}
+          eventId={eventId}
+          list={invites}
+          canInvite={canEdit && open}
+        />
+      )}
+      {candidates && (
+        <CandidatesSection
+          results={candidates}
+          base={`/workspaces/${id}/events/${eventId}`}
+          timeZone={me.user.timeZone}
+        />
+      )}
     </div>
   );
 }

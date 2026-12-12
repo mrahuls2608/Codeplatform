@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { AuthoredSummary } from '@/features/authoring/labels';
-import { ApiError } from '@/lib/api-client';
+import { ApiError, createApiClient } from '@/lib/api-client';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
 import { Notice } from '@/ui/notice';
@@ -171,7 +171,75 @@ function DetailsForm({
   );
 }
 
-type Pick = { questionId: string; title: string; type: 'CODING' | 'MCQ'; points: number };
+type Pick = {
+  questionId: string;
+  title: string;
+  type: 'CODING' | 'MCQ';
+  points: number;
+  global?: boolean;
+};
+
+type GlobalHit = { id: string; title: string; difficulty: string };
+
+/** Hiring tests may also use published global coding questions (AC-HIRE-1.1). */
+function GlobalSearch({ chosen, onAdd }: { chosen: Set<string>; onAdd: (q: GlobalHit) => void }) {
+  const [text, setText] = useState('');
+  const [hits, setHits] = useState<GlobalHit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function search(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const found = await createApiClient().get('/api/v1/questions', {
+        query: text.trim() ? { q: text.trim() } : {},
+      });
+      setHits(found.questions.slice(0, 10));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void search(e)} className="flex flex-col gap-2">
+      <h3 className="text-compact font-semibold">Add a published global question</h3>
+      <p className="text-small text-muted">
+        Anyone can practise these, so candidates may have seen them.
+      </p>
+      <div className="flex gap-2">
+        <label className="sr-only" htmlFor="global-search">
+          Search global questions
+        </label>
+        <input
+          id="global-search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Search by title"
+          className="h-(--control-height) min-w-0 flex-1 rounded-control border border-control bg-surface px-3"
+        />
+        <Button type="submit" size="sm" loading={busy}>
+          Search
+        </Button>
+      </div>
+      {hits && hits.filter((h) => !chosen.has(h.id)).length === 0 && (
+        <p className="text-small text-muted">No questions found.</p>
+      )}
+      {hits && (
+        <ul className="flex flex-wrap gap-2">
+          {hits
+            .filter((h) => !chosen.has(h.id))
+            .map((h) => (
+              <li key={h.id}>
+                <Button size="sm" onClick={() => onAdd(h)}>
+                  + {h.title}
+                </Button>
+              </li>
+            ))}
+        </ul>
+      )}
+    </form>
+  );
+}
 
 /** Which of the account's questions the event uses, in order, with points. */
 function QuestionPicker({
@@ -194,6 +262,7 @@ function QuestionPicker({
       title: q.title,
       type: q.type,
       points: q.points,
+      global: q.global,
     })),
   );
   const [problem, setProblem] = useState<string | null>(null);
@@ -239,9 +308,18 @@ function QuestionPicker({
             <li key={p.questionId} className="flex flex-wrap items-center gap-3 p-3">
               <span className="w-6 text-muted tabular-nums">{i + 1}.</span>
               <span className="min-w-40 flex-1">
-                <a href={`/my-questions/${p.questionId}`} className="font-medium">
-                  {p.title}
-                </a>
+                {p.global ? (
+                  <span className="font-medium">{p.title}</span>
+                ) : (
+                  <a href={`/my-questions/${p.questionId}`} className="font-medium">
+                    {p.title}
+                  </a>
+                )}
+                {p.global && (
+                  <span className="block text-small text-warning">
+                    Global question: anyone can practise it, so candidates may have seen it.
+                  </span>
+                )}
                 {(missing.get(p.questionId)?.length ?? 0) > 0 && (
                   <span className="block text-small text-warning">
                     Not ready: {missing.get(p.questionId)!.join(', ')}
@@ -334,6 +412,17 @@ function QuestionPicker({
               </ul>
             )}
           </div>
+          {event.kind === 'HIRING' && (
+            <GlobalSearch
+              chosen={chosen}
+              onAdd={(q) =>
+                setPicks((all) => [
+                  ...all,
+                  { questionId: q.id, title: q.title, type: 'CODING', points: 100, global: true },
+                ])
+              }
+            />
+          )}
           {problem && (
             <p role="alert" className="text-danger">
               {problem}

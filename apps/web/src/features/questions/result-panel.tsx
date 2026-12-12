@@ -11,6 +11,13 @@ export function ResultPanel({ submission }: { submission: Submission | null }) {
       </p>
     );
   const done = submission.status === 'DONE';
+  // Hiring tests keep Submit results from the candidate (HIRE-6).
+  if (done && submission.mode === 'SUBMIT' && submission.verdict === null)
+    return (
+      <p className="text-muted" aria-live="polite">
+        Submitted. The company sees how it did; you can keep improving it and submit again.
+      </p>
+    );
   return (
     <div className="flex flex-col gap-3" aria-live="polite" aria-busy={!done}>
       <div className="flex flex-wrap items-center gap-3">
