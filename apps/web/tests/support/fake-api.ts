@@ -1474,6 +1474,13 @@ type FakeEvent = {
 };
 const accountQuestions: FakeAccountQuestion[] = [];
 const fakeEvents: FakeEvent[] = [];
+/** userId of everyone registered, per event (CON-7). */
+const registrations = new Map<string, Map<string, string>>();
+const registeredIn = (e: FakeEvent) => {
+  let m = registrations.get(e.id);
+  if (!m) registrations.set(e.id, (m = new Map<string, string>()));
+  return m;
+};
 
 function checklistOf(e: FakeEvent) {
   const hiring = e.workspace.type === 'COMPANY';
@@ -1512,7 +1519,7 @@ function toManagedEvent(e: FakeEvent) {
     durationMinutes: e.durationMinutes,
     maxPeople: e.maxPeople,
     usedFreeEvent: e.usedFreeEvent,
-    registered: 0,
+    registered: registeredIn(e).size,
     questions: e.questions.map((x, i) => {
       const q = accountQuestions.find((y) => y.id === x.questionId)!;
       return {
@@ -1575,6 +1582,99 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
         updatedAt: new Date().toISOString(),
       }));
     return (send(res, 200, { questions: list }), true);
+  }
+  if (req.method === 'POST' && path === '/__fake/shift-event') {
+    const body = await readBody(req);
+    const e = fakeEvents.find((x) => x.id.startsWith(str(body.slug)));
+    if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such event.'), true);
+    e.startsAt = str(body.startsAt);
+    e.endsAt = str(body.endsAt);
+    return (send(res, 204), true);
+  }
+  const c = /^\/api\/v1\/contests(?:\/([^/]+))?(?:\/(registration|questions))?$/.exec(path);
+  if (c) {
+    const now = Date.now();
+    const phaseOf = (e: FakeEvent) =>
+      now < Date.parse(e.startsAt) ? 'UPCOMING' : now < Date.parse(e.endsAt) ? 'RUNNING' : 'ENDED';
+    const summary = (e: FakeEvent) => ({
+      slug: e.id.slice(0, 8),
+      title: e.title,
+      kind: 'CLUB' as const,
+      host: e.workspace.name,
+      scoring: e.scoring ?? 'POINTS',
+      startsAt: e.startsAt,
+      endsAt: e.endsAt,
+      phase: phaseOf(e),
+      questionCount: e.questions.length,
+      registered: registeredIn(e).size,
+      placesLeft: Math.max(0, e.maxPeople - registeredIn(e).size),
+      cancelled: false,
+    });
+    const listed = fakeEvents.filter(
+      (e) => e.status === 'PUBLISHED' && e.workspace.type === 'CONTEST',
+    );
+    if (!c[1]) {
+      const phase = url.searchParams.get('phase');
+      const contests = listed.map(summary).filter((x) => !phase || x.phase === phase);
+      return (send(res, 200, { contests }), true);
+    }
+    const e = listed.find((x) => x.id.slice(0, 8) === c[1]);
+    if (!e) return (fail(res, 404, 'NOT_FOUND', "This contest doesn't exist."), true);
+    const me = sessionUser(req);
+    const mine = me ? registeredIn(e).get(me.id) : undefined;
+    const organizer = me !== undefined && e.workspace.owner === me;
+    if (req.method === 'GET' && !c[2])
+      return (
+        send(res, 200, {
+          ...summary(e),
+          description: e.description,
+          serverTime: new Date().toISOString(),
+          registration: mine ? { attemptId: mine, registeredAt: new Date().toISOString() } : null,
+          organizer,
+        }),
+        true
+      );
+    if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    if (c[2] === 'registration' && req.method === 'POST') {
+      if (mine)
+        return (send(res, 200, { attemptId: mine, registeredAt: new Date().toISOString() }), true);
+      if (organizer)
+        return (fail(res, 403, 'CANNOT_COMPETE', 'People who run a contest can’t enter it.'), true);
+      if (phaseOf(e) === 'ENDED')
+        return (fail(res, 409, 'EVENT_ENDED', 'This contest has ended.'), true);
+      if (registeredIn(e).size >= e.maxPeople)
+        return (fail(res, 409, 'EVENT_FULL', 'This contest is full.'), true);
+      const id = randomUUID();
+      registeredIn(e).set(me.id, id);
+      return (send(res, 200, { attemptId: id, registeredAt: new Date().toISOString() }), true);
+    }
+    if (c[2] === 'registration' && req.method === 'DELETE') {
+      if (phaseOf(e) !== 'UPCOMING')
+        return (
+          fail(res, 409, 'EVENT_LOCKED', 'You can’t withdraw once the contest has started.'),
+          true
+        );
+      registeredIn(e).delete(me.id);
+      return (send(res, 204), true);
+    }
+    if (c[2] === 'questions') {
+      if (!mine && !organizer)
+        return (
+          fail(res, 403, 'NOT_REGISTERED', 'Register for this contest to see its questions.'),
+          true
+        );
+      if (phaseOf(e) === 'UPCOMING')
+        return (
+          fail(res, 409, 'EVENT_NOT_STARTED', 'Questions open when the contest starts.'),
+          true
+        );
+      const questions = e.questions.map((x, i) => ({
+        position: i + 1,
+        title: accountQuestions.find((q) => q.id === x.questionId)!.title,
+        points: x.points,
+      }));
+      return (send(res, 200, { questions }), true);
+    }
   }
   const m =
     /^\/api\/v1\/workspaces\/([^/]+)\/events(?:\/([^/]+))?(?:\/(questions|quote|publish))?$/.exec(

@@ -31,13 +31,19 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
               Questions
             </Link>
             <Link
+              href="/contests"
+              className="text-compact font-medium text-text no-underline hover:underline"
+            >
+              Contests
+            </Link>
+            <Link
               href="/mock-tests"
               className="text-compact font-medium text-text no-underline hover:underline"
             >
               Mock tests
             </Link>
           </nav>
-          {/* Contests · Rankings arrive with their pages. */}
+          {/* Rankings arrive with their page. */}
           <Suspense>
             <AccountArea
               username={me?.user.username ?? null}
