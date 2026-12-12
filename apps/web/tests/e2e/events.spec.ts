@@ -5,6 +5,10 @@ import { newPerson, signUp } from '../support/auth';
 const fake = 'http://127.0.0.1:3101';
 
 async function axe(page: Page) {
+  // Contrast is measured on what is painted; let fades and slides finish first.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running'),
+  );
   const violations = (
     await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

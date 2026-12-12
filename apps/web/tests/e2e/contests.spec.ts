@@ -6,6 +6,10 @@ const fake = 'http://127.0.0.1:3101';
 const hour = 3_600_000;
 
 async function axe(page: Page) {
+  // Contrast is measured on what is painted; let fades and slides finish first.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running'),
+  );
   const violations = (
     await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -137,5 +141,92 @@ test.describe('contests: registration, countdown and opening (CON-7, CON-8, BILL
     await page.goto(`/contests/${slug}`);
     await expect(page.getByText('This contest is full.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0);
+  });
+});
+
+test.describe('contests: coding screen and leaderboard (CON-9, CON-10)', () => {
+  test('a registered person opens a question from the contest page', async ({ page, browser }) => {
+    const { slug, title } = await publishedContest(browser);
+    await signUp(page, newPerson());
+    await page.goto(`/contests/${slug}`);
+    await page.getByRole('button', { name: 'Register' }).click();
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    // Before the start the question page sends people back to the contest.
+    await page.goto(`/contests/${slug}/1`);
+    await expect(page).toHaveURL(`/contests/${slug}`);
+
+    await start(page, slug);
+    await page.reload();
+    await page.getByRole('link', { name: 'Two sums' }).click();
+    await expect(page).toHaveURL(`/contests/${slug}/1`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Two sums' })).toBeVisible();
+    await expect(page.getByText('100 points')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Hints' })).toHaveCount(0);
+    await page.getByRole('link', { name: `← ${title}` }).click();
+    await expect(page).toHaveURL(`/contests/${slug}`);
+  });
+
+  test('the leaderboard is provisional, shows your row, then turns final', async ({
+    page,
+    browser,
+  }) => {
+    const { slug } = await publishedContest(browser);
+    const me = newPerson();
+    await signUp(page, me);
+    await page.goto(`/contests/${slug}`);
+    await page.getByRole('button', { name: 'Register' }).click();
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    await start(page, slug);
+    const cell = (solvedSeconds: number | null, wrongAttempts = 0, pending = false) => ({
+      position: 1,
+      solvedSeconds,
+      wrongAttempts,
+      pending,
+    });
+    const rows = [
+      {
+        username: 'ravi',
+        solved: 1,
+        points: 100,
+        penalty: 0,
+        lastSolvedSeconds: 300,
+        questions: [cell(300)],
+      },
+      {
+        username: me.username,
+        solved: 0,
+        points: 0,
+        penalty: 0,
+        lastSolvedSeconds: null,
+        questions: [cell(null, 1, true)],
+      },
+    ];
+    await page.request.post(`${fake}/__fake/leaderboard`, { data: { slug, rows } });
+
+    await page.goto(`/contests/${slug}`);
+    await page.getByRole('link', { name: 'Leaderboard' }).click();
+    await expect(page).toHaveURL(`/contests/${slug}/leaderboard`);
+    await expect(page.getByText('Provisional', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 Submit is still being judged.', { exact: false })).toBeVisible();
+    const table = page.getByRole('table');
+    await expect(table.getByRole('row').nth(1)).toContainText('ravi');
+    await expect(table.getByRole('row').nth(1)).toContainText('5:00');
+    const mine = table.getByRole('row').filter({ hasText: '(you)' });
+    await expect(mine).toContainText('Judging…');
+    await axe(page);
+
+    rows[1]!.questions = [cell(null, 1)];
+    await page.request.post(`${fake}/__fake/leaderboard`, { data: { slug, rows } });
+    await page.request.post(`${fake}/__fake/shift-event`, {
+      data: {
+        slug,
+        startsAt: new Date(Date.now() - 2 * hour).toISOString(),
+        endsAt: new Date(Date.now() - 1000).toISOString(),
+      },
+    });
+    await page.reload();
+    await expect(page.getByText('Final', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 people ranked.')).toBeVisible();
+    await expect(mine).toContainText('1 wrong');
   });
 });

@@ -139,16 +139,25 @@ export default async function ContestPage({ params }: PageProps<'/contests/[slug
       )}
 
       <section aria-labelledby="questions-title" className="flex flex-col gap-2">
-        <h2 id="questions-title" className="text-heading font-semibold">
-          Questions
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="questions-title" className="text-heading font-semibold">
+            Questions
+          </h2>
+          {contest.phase !== 'UPCOMING' && !contest.cancelled && (
+            <Link href={`/contests/${slug}/leaderboard`} className="text-compact font-medium">
+              Leaderboard
+            </Link>
+          )}
+        </div>
         {questions ? (
           <ol className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
             {questions.map((q) => (
               <li key={q.position} className="flex items-center justify-between gap-3 p-4">
                 <span>
                   <span className="text-muted tabular-nums">{q.position}. </span>
-                  {q.title}
+                  <Link href={`/contests/${slug}/${q.position}`} className="font-medium">
+                    {q.title}
+                  </Link>
                 </span>
                 <span className="text-small text-muted tabular-nums">{q.points} points</span>
               </li>

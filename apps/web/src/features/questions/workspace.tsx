@@ -41,6 +41,10 @@ export type WorkspaceProps = {
   attemptId?: string;
   /** Told when a Submit is accepted for judging, so a test can mark the question answered. */
   onSubmitted?: () => void;
+  /** Shown under the title instead of difficulty and topics (contests show points). */
+  meta?: React.ReactNode;
+  /** A way back, shown even inside a test (contests link to their page). */
+  back?: { href: string; label: string };
 };
 
 /** The coding screen: question on the left, editor and result on the right. */
@@ -62,6 +66,8 @@ export function Workspace({
   signInHref,
   attemptId,
   onSubmitted,
+  meta,
+  back,
 }: WorkspaceProps) {
   const inTest = attemptId !== undefined;
   const storedLanguage = useStored(loadLanguage, null);
@@ -269,23 +275,31 @@ export function Workspace({
         className="flex min-w-0 flex-col gap-3 overflow-auto p-4"
       >
         <div className="flex flex-col gap-2">
-          {!inTest && (
-            <Link href="/questions" className="text-small">
-              ← Questions
+          {back ? (
+            <Link href={back.href} className="text-small">
+              ← {back.label}
             </Link>
+          ) : (
+            !inTest && (
+              <Link href="/questions" className="text-small">
+                ← Questions
+              </Link>
+            )
           )}
           <h1 id="question-title" className="text-heading font-semibold">
             {question.title}
           </h1>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={difficultyTones[question.difficulty]}>
-              {difficultyLabels[question.difficulty]}
-            </Badge>
-            {question.solved && !inTest && <Badge tone="success">Solved</Badge>}
-            <span className="text-small text-muted">
-              {question.topics.map(topicLabel).join(', ')}
-            </span>
-          </div>
+          {meta ?? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={difficultyTones[question.difficulty]}>
+                {difficultyLabels[question.difficulty]}
+              </Badge>
+              {question.solved && !inTest && <Badge tone="success">Solved</Badge>}
+              <span className="text-small text-muted">
+                {question.topics.map(topicLabel).join(', ')}
+              </span>
+            </div>
+          )}
         </div>
         <Tabs
           label="Question"

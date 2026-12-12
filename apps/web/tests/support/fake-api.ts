@@ -1476,6 +1476,22 @@ const accountQuestions: FakeAccountQuestion[] = [];
 const fakeEvents: FakeEvent[] = [];
 /** userId of everyone registered, per event (CON-7). */
 const registrations = new Map<string, Map<string, string>>();
+type SeededRow = {
+  rank?: number;
+  username: string;
+  solved: number;
+  points: number;
+  penalty: number;
+  lastSolvedSeconds: number | null;
+  questions: {
+    position: number;
+    solvedSeconds: number | null;
+    wrongAttempts: number;
+    pending: boolean;
+  }[];
+};
+/** Leaderboards set by a test, per slug: scoring itself is tested in the API. */
+const seededBoards = new Map<string, SeededRow[]>();
 const registeredIn = (e: FakeEvent) => {
   let m = registrations.get(e.id);
   if (!m) registrations.set(e.id, (m = new Map<string, string>()));
@@ -1583,6 +1599,11 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
       }));
     return (send(res, 200, { questions: list }), true);
   }
+  if (req.method === 'POST' && path === '/__fake/leaderboard') {
+    const body = await readBody(req);
+    seededBoards.set(str(body.slug), body.rows as SeededRow[]);
+    return (send(res, 204), true);
+  }
   if (req.method === 'POST' && path === '/__fake/shift-event') {
     const body = await readBody(req);
     const e = fakeEvents.find((x) => x.id.startsWith(str(body.slug)));
@@ -1591,7 +1612,10 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     e.endsAt = str(body.endsAt);
     return (send(res, 204), true);
   }
-  const c = /^\/api\/v1\/contests(?:\/([^/]+))?(?:\/(registration|questions))?$/.exec(path);
+  const c =
+    /^\/api\/v1\/contests(?:\/([^/]+))?(?:\/(registration|questions|leaderboard))?(?:\/(\d+))?$/.exec(
+      path,
+    );
   if (c) {
     const now = Date.now();
     const phaseOf = (e: FakeEvent) =>
@@ -1634,6 +1658,37 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
         }),
         true
       );
+    if (c[2] === 'leaderboard') {
+      if (phaseOf(e) === 'UPCOMING')
+        return (fail(res, 409, 'EVENT_NOT_STARTED', 'The leaderboard opens at the start.'), true);
+      const rows = (seededBoards.get(e.id.slice(0, 8)) ?? []).map((r, i) => ({
+        rank: r.rank ?? i + 1,
+        username: r.username,
+        solved: r.solved,
+        points: e.scoring === 'PENALTY' ? null : r.points,
+        penalty: e.scoring === 'PENALTY' ? r.penalty : null,
+        lastSolvedSeconds: e.scoring === 'PENALTY' ? null : r.lastSolvedSeconds,
+        questions: r.questions,
+      }));
+      const pending = rows.reduce((n, r) => n + r.questions.filter((q) => q.pending).length, 0);
+      return (
+        send(res, 200, {
+          state: phaseOf(e) === 'ENDED' && pending === 0 ? 'FINAL' : 'PROVISIONAL',
+          pending,
+          scoring: e.scoring ?? 'POINTS',
+          questions: e.questions.map((x, i) => ({
+            position: i + 1,
+            title: accountQuestions.find((q) => q.id === x.questionId)!.title,
+            points: x.points,
+          })),
+          items: rows,
+          me: rows.find((r) => r.username === me?.username) ?? null,
+          total: rows.length,
+          nextCursor: null,
+        }),
+        true
+      );
+    }
     if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
     if (c[2] === 'registration' && req.method === 'POST') {
       if (mine)
@@ -1668,6 +1723,34 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
           fail(res, 409, 'EVENT_NOT_STARTED', 'Questions open when the contest starts.'),
           true
         );
+      if (c[3]) {
+        const x = e.questions[Number(c[3]) - 1];
+        if (!x) return (fail(res, 404, 'NOT_FOUND', "This question doesn't exist."), true);
+        const q = accountQuestions.find((y) => y.id === x.questionId)!;
+        return (
+          send(res, 200, {
+            questionId: q.id,
+            position: Number(c[3]),
+            points: x.points,
+            title: q.title,
+            statement: `Return the answer for **${q.title}**.`,
+            signature: { name: 'solve', params: [{ name: 'nums', type: 'int[]' }], returns: 'int' },
+            samples: [{ args: [[1, 2]], expected: 3, explanation: null }],
+            starterCode: {
+              C: 'int solve(int* nums, int n) {\n}\n',
+              CPP: 'class Solution {\n};\n',
+              JAVA: 'class Solution {\n}\n',
+              PYTHON: 'def solve(nums):\n    pass\n',
+              JAVASCRIPT: 'function solve(nums) {\n}\n',
+              TYPESCRIPT: 'function solve(nums: number[]): number {\n}\n',
+            },
+            timeLimitMs: 2000,
+            memoryLimitMb: 256,
+            compare: 'EXACT',
+          }),
+          true
+        );
+      }
       const questions = e.questions.map((x, i) => ({
         position: i + 1,
         title: accountQuestions.find((q) => q.id === x.questionId)!.title,
