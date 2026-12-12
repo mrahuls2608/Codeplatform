@@ -78,7 +78,9 @@ test.describe('contest drafts (CON-1 to CON-4, BILL-1)', () => {
 
     await page.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByText('Published', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Its details and questions are locked.', { exact: false })).toBeVisible();
+    await expect(
+      page.getByText('Its details and questions are locked.', { exact: false }),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save details' })).toHaveCount(0);
 
     await page.getByRole('link', { name: '← Byte Club' }).click();
