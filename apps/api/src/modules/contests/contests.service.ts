@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, lte, ne, sql, type SQL } from '
 import type { z } from 'zod';
 import type {
   ContestDetail,
+  Leaderboard,
   ContestSummary,
   contestQuerySchema,
   contestQuestionSchema,
@@ -12,13 +13,16 @@ import {
   eventQuestions,
   events,
   questions,
+  submissions,
   tests,
+  users,
   workspaces,
 } from '../../db/schema/index.js';
 import { languages, signatureSchema, starterCode } from '../../harness/index.js';
 import { AppError } from '../../http/errors.js';
 import type { SessionUser } from '../auth/index.js';
 import { roleIn } from '../workspaces/workspaces.service.js';
+import { standings } from './standings.js';
 
 type Db = Database | Transaction;
 type EventRow = typeof events.$inferSelect;
@@ -256,5 +260,96 @@ export async function contestQuestion(
     timeLimitMs: q.timeLimitMs,
     memoryLimitMb: q.memoryLimitMb,
     compare: q.compare,
+  };
+}
+
+const LEADERBOARD_PAGE = 100;
+
+/**
+ * The public standings (CON-10), from the start. Provisional while the contest
+ * runs or any Submit waits for a verdict; Final after that.
+ */
+export async function leaderboard(
+  db: Database,
+  user: SessionUser | null,
+  slug: string,
+  cursor: number,
+  now = new Date(),
+): Promise<Leaderboard> {
+  const event = await bySlug(db, slug);
+  if (event.status === 'CANCELLED') throw notFound();
+  if (now < event.startsAt) {
+    throw new AppError('EVENT_NOT_STARTED', 'The leaderboard opens when the contest starts.');
+  }
+  const scoring = event.scoring ?? 'POINTS';
+  const [list, submits] = await Promise.all([
+    db
+      .select({
+        position: eventQuestions.position,
+        points: eventQuestions.points,
+        title: questions.title,
+      })
+      .from(eventQuestions)
+      .innerJoin(questions, eq(questions.id, eventQuestions.questionId))
+      .where(eq(eventQuestions.eventId, event.id))
+      .orderBy(asc(eventQuestions.position)),
+    db
+      .select({
+        userId: submissions.userId,
+        position: eventQuestions.position,
+        receivedAt: submissions.receivedAt,
+        verdict: submissions.verdict,
+      })
+      .from(submissions)
+      .innerJoin(attempts, eq(attempts.id, submissions.attemptId))
+      .innerJoin(
+        eventQuestions,
+        and(
+          eq(eventQuestions.eventId, attempts.eventId),
+          eq(eventQuestions.questionId, submissions.questionId),
+        ),
+      )
+      .where(
+        and(
+          eq(attempts.eventId, event.id),
+          eq(submissions.purpose, 'CONTEST'),
+          eq(submissions.mode, 'SUBMIT'),
+        ),
+      ),
+  ]);
+  const { items, pending } = standings({
+    scoring,
+    startsAt: event.startsAt,
+    points: new Map(list.map((q) => [q.position, scoring === 'PENALTY' ? 1 : q.points])),
+    submits,
+  });
+  const ids = [...new Set(items.map((i) => i.userId))];
+  const names = new Map(
+    ids.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: users.id, username: users.username })
+            .from(users)
+            .where(inArray(users.id, ids))
+        ).map((u) => [u.id, u.username]),
+  );
+  const named = items.map(({ userId, ...rest }) => ({
+    ...rest,
+    username: names.get(userId) ?? 'deleted',
+    userId,
+  }));
+  const strip = ({ userId: _id, ...row }: (typeof named)[number]) => row;
+  const page = named.slice(cursor, cursor + LEADERBOARD_PAGE);
+  const mine = user ? named.find((r) => r.userId === user.id) : undefined;
+  return {
+    state: now >= event.endsAt && pending === 0 ? 'FINAL' : 'PROVISIONAL',
+    pending,
+    scoring,
+    questions: list.map((q) => ({ ...q, points: scoring === 'PENALTY' ? 1 : q.points })),
+    items: page.map(strip),
+    me: mine ? strip(mine) : null,
+    total: named.length,
+    nextCursor: cursor + LEADERBOARD_PAGE < named.length ? String(cursor + LEADERBOARD_PAGE) : null,
   };
 }

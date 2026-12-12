@@ -82,6 +82,7 @@ describe('OpenAPI document', () => {
       '/api/v1/contests/{slug}/registration',
       '/api/v1/contests/{slug}/questions',
       '/api/v1/contests/{slug}/questions/{position}',
+      '/api/v1/contests/{slug}/leaderboard',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

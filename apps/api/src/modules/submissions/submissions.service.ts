@@ -10,6 +10,7 @@ import type {
 import type { Database } from '../../db/client.js';
 import {
   attemptQuestions,
+  attempts,
   judgeJobs,
   questions,
   submissions,
@@ -19,6 +20,7 @@ import {
 import { AppError } from '../../http/errors.js';
 import { databaseError, type SessionUser } from '../auth/index.js';
 import { roleIn } from '../workspaces/workspaces.service.js';
+import { openContestEntry } from '../contests/entry.js';
 import { beingTested, openAttempt } from '../mock/mock.service.js';
 
 type CreateBody = z.output<typeof createSubmissionBodySchema>;
@@ -109,17 +111,30 @@ export async function createSubmission(
   const [question] = await db.select().from(questions).where(eq(questions.id, body.questionId));
   if (question?.type !== 'CODING') throw new AppError('NOT_FOUND', "This question doesn't exist.");
 
-  let purpose: 'PRACTICE' | 'REFERENCE' | 'MOCK';
+  let purpose: 'PRACTICE' | 'REFERENCE' | 'MOCK' | 'CONTEST';
   if (body.attemptId !== null) {
-    // Inside a test: only its own questions, and only before it ends (AC-MOCK-3.2).
-    const attempt = await openAttempt(db, user.id, body.attemptId);
-    if (attempt.kind !== 'MOCK') throw new AppError('NOT_FOUND', "This attempt doesn't exist.");
-    const inTest = await db.$count(
-      attemptQuestions,
-      and(eq(attemptQuestions.attemptId, attempt.id), eq(attemptQuestions.questionId, question.id)),
-    );
-    if (inTest === 0) throw new AppError('NOT_FOUND', 'This question is not in the test.');
-    purpose = 'MOCK';
+    const [own] = await db
+      .select({ kind: attempts.kind })
+      .from(attempts)
+      .where(and(eq(attempts.id, body.attemptId), eq(attempts.userId, user.id)));
+    if (own?.kind === 'CONTEST') {
+      // Contest entries: its own questions, from the start up to the end (CON-9).
+      await openContestEntry(db, body.attemptId, question.id);
+      purpose = 'CONTEST';
+    } else {
+      // Inside a test: only its own questions, and only before it ends (AC-MOCK-3.2).
+      const attempt = await openAttempt(db, user.id, body.attemptId);
+      if (attempt.kind !== 'MOCK') throw new AppError('NOT_FOUND', "This attempt doesn't exist.");
+      const inTest = await db.$count(
+        attemptQuestions,
+        and(
+          eq(attemptQuestions.attemptId, attempt.id),
+          eq(attemptQuestions.questionId, question.id),
+        ),
+      );
+      if (inTest === 0) throw new AppError('NOT_FOUND', 'This question is not in the test.');
+      purpose = 'MOCK';
+    }
   } else if (body.reference) {
     if (!(await canEdit(db, user, question)))
       throw new AppError(

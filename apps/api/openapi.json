@@ -4080,6 +4080,158 @@
           "position",
           "points"
         ]
+      },
+      "Leaderboard": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "PROVISIONAL",
+              "FINAL"
+            ]
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "scoring": {
+            "type": "string",
+            "enum": [
+              "POINTS",
+              "PENALTY"
+            ]
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "points": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "position",
+                "title",
+                "points"
+              ]
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardRow"
+            }
+          },
+          "me": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaderboardRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "pending",
+          "scoring",
+          "questions",
+          "items",
+          "me",
+          "total",
+          "nextCursor"
+        ]
+      },
+      "LeaderboardRow": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "solved": {
+            "type": "integer"
+          },
+          "points": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "penalty": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lastSolvedSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardCell"
+            }
+          }
+        },
+        "required": [
+          "rank",
+          "username",
+          "solved",
+          "points",
+          "penalty",
+          "lastSolvedSeconds",
+          "questions"
+        ]
+      },
+      "LeaderboardCell": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer"
+          },
+          "solvedSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "wrongAttempts": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "solvedSeconds",
+          "wrongAttempts",
+          "pending"
+        ]
       }
     },
     "securitySchemes": {
@@ -9963,6 +10115,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_NOT_STARTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contests/{slug}/leaderboard": {
+      "get": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "Public standings from the start; Provisional until everything is judged after the end",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,6}$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Standings, 100 a page, plus your own row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leaderboard"
                 }
               }
             }

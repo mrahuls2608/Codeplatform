@@ -71,6 +71,7 @@ const table: Record<string, Who> = {
   'DELETE /api/v1/contests/:slug/registration': 'user',
   'GET /api/v1/contests/:slug/questions': 'user',
   'GET /api/v1/contests/:slug/questions/:position': 'user',
+  'GET /api/v1/contests/:slug/leaderboard': 'public',
   'POST /api/v1/workspaces/:id/transfer': 'user',
   'DELETE /api/v1/workspaces/:id/transfer': 'user',
   'POST /api/v1/transfers/confirm': 'public',

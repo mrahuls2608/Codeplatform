@@ -290,6 +290,10 @@ export async function updateEvent(
       })
       .where(eq(events.id, id))
       .returning();
+    // Solved and penalty counts every question as one (section 6.2).
+    if (row!.scoring === 'PENALTY') {
+      await tx.update(eventQuestions).set({ points: 1 }).where(eq(eventQuestions.eventId, row!.id));
+    }
     return toManaged(tx, row!);
   });
 }

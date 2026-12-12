@@ -5612,6 +5612,64 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/contests/{slug}/leaderboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Public standings from the start; Provisional until everything is judged after the end */
+    get: {
+      parameters: {
+        query?: {
+          cursor?: string;
+        };
+        header?: never;
+        path: {
+          slug: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Standings, 100 a page, plus your own row */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Leaderboard'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_NOT_STARTED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6697,6 +6755,37 @@ export interface components {
       questionId: string;
       position: number;
       points: number;
+    };
+    Leaderboard: {
+      /** @enum {string} */
+      state: 'PROVISIONAL' | 'FINAL';
+      pending: number;
+      /** @enum {string} */
+      scoring: 'POINTS' | 'PENALTY';
+      questions: {
+        position: number;
+        title: string;
+        points: number;
+      }[];
+      items: components['schemas']['LeaderboardRow'][];
+      me: components['schemas']['LeaderboardRow'] | null;
+      total: number;
+      nextCursor: string | null;
+    };
+    LeaderboardRow: {
+      rank: number;
+      username: string;
+      solved: number;
+      points: number | null;
+      penalty: number | null;
+      lastSolvedSeconds: number | null;
+      questions: components['schemas']['LeaderboardCell'][];
+    };
+    LeaderboardCell: {
+      position: number;
+      solvedSeconds: number | null;
+      wrongAttempts: number;
+      pending: boolean;
     };
   };
   responses: never;

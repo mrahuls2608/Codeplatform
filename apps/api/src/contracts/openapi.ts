@@ -85,6 +85,8 @@ import {
   contestQuerySchema,
   contestQuestionListSchema,
   contestQuestionSchema,
+  leaderboardQuerySchema,
+  leaderboardSchema,
   registrationSchema,
 } from './contests.js';
 import { errorBodySchema } from './errors.js';
@@ -1319,6 +1321,23 @@ export function buildOpenApiDocument() {
       200: { description: 'The question', content: json(contestQuestionSchema) },
       401: error('NOT_SIGNED_IN'),
       403: error('NOT_REGISTERED'),
+      404: error('NOT_FOUND'),
+      409: error('EVENT_NOT_STARTED'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/contests/{slug}/leaderboard',
+    tags: ['Contests'],
+    summary:
+      'Public standings from the start; Provisional until everything is judged after the end',
+    request: { params: slugParams, query: leaderboardQuerySchema },
+    responses: {
+      200: {
+        description: 'Standings, 100 a page, plus your own row',
+        content: json(leaderboardSchema),
+      },
       404: error('NOT_FOUND'),
       409: error('EVENT_NOT_STARTED'),
     },

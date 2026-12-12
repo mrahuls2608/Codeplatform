@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   contestQuerySchema,
+  leaderboardQuerySchema,
   contestQuestionParamsSchema,
   contestSlugParamsSchema,
 } from '../../contracts/contests.js';
@@ -12,6 +13,7 @@ import {
   contestQuestion,
   contestQuestions,
   getContest,
+  leaderboard,
   listContests,
   register,
   withdraw,
@@ -53,6 +55,13 @@ export function contestRoutes({ db }: { db: Database }): Router {
     const parsed = contestQuestionParamsSchema.safeParse(req.params);
     if (!parsed.success) throw new AppError('NOT_FOUND', "This question doesn't exist.");
     res.json(await contestQuestion(db, currentUser(req), parsed.data.slug, parsed.data.position));
+  });
+
+  router.get('/contests/:slug/leaderboard', async (req, res) => {
+    const { query } = validate(req, { query: leaderboardQuerySchema });
+    res.json(
+      await leaderboard(db, req.user ?? null, slugOf(req.params), Number(query.cursor ?? 0)),
+    );
   });
 
   return router;

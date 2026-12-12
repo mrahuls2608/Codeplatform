@@ -9,11 +9,12 @@ import {
   contestListSchema,
   contestQuestionListSchema,
   contestQuestionSchema,
+  leaderboardSchema,
   registrationSchema,
 } from '../../src/contracts/contests.js';
 import { managedEventSchema } from '../../src/contracts/events.js';
 import { workspaceSchema } from '../../src/contracts/workspaces.js';
-import { events, submissions, userEmails } from '../../src/db/schema/index.js';
+import { events, submissions, userEmails, users } from '../../src/db/schema/index.js';
 import { errorCode, testOrigin, useTestApp } from '../support/test-app.js';
 
 const password = 'violet-tram-harbour-42';
@@ -292,5 +293,156 @@ describe('registration, places and opening (CON-7, CON-8, BILL-3)', () => {
     expect(errorCode(await call('post', `/contests/${slug}/registration`).expect(401))).toBe(
       'NOT_SIGNED_IN',
     );
+  });
+  describe('Submits and the leaderboard (CON-9, CON-10)', () => {
+    async function entrant(slug: string) {
+      const p = await person(`s@v${randomUUID().slice(0, 6)}.in`);
+      const reg = registrationSchema.parse(
+        (await call('post', `/contests/${slug}/registration`, p.cookie).expect(200)).body,
+      );
+      const [u] = await db
+        .select({ username: users.username })
+        .from(users)
+        .where(eq(users.id, p.id));
+      return { ...p, attemptId: reg.attemptId, username: u!.username };
+    }
+
+    const submit = (cookie: string, attemptId: string, questionId: string, mode = 'SUBMIT') =>
+      call('post', '/submissions', cookie).set('Idempotency-Key', randomUUID()).send({
+        questionId,
+        attemptId,
+        mode,
+        language: 'PYTHON',
+        code: 'def add(a, b):\n    return a + b\n',
+      });
+
+    /** Gives a Submit its verdict and the time the server got it. */
+    async function judge(id: string, verdict: 'ACCEPTED' | 'WRONG_ANSWER', receivedAt: Date) {
+      await db
+        .update(submissions)
+        .set({ status: 'DONE', verdict, receivedAt, judgedAt: new Date() })
+        .where(eq(submissions.id, id));
+    }
+
+    const board = async (slug: string, cookie?: string) =>
+      leaderboardSchema.parse(
+        (await call('get', `/contests/${slug}/leaderboard`, cookie).expect(200)).body,
+      );
+
+    test('Submits are refused before the start and after the end (CON-9)', async () => {
+      const { slug, id } = await published();
+      const p = await entrant(slug);
+      await startNow(id);
+      const q = contestQuestionSchema.parse(
+        (await call('get', `/contests/${slug}/questions/1`, p.cookie).expect(200)).body,
+      );
+      await db
+        .update(events)
+        .set({ startsAt: new Date(Date.now() + hour), endsAt: new Date(Date.now() + 2 * hour) })
+        .where(eq(events.id, id));
+      expect(errorCode(await submit(p.cookie, p.attemptId, q.questionId).expect(409))).toBe(
+        'EVENT_NOT_STARTED',
+      );
+      expect(errorCode(await call('get', `/contests/${slug}/leaderboard`).expect(409))).toBe(
+        'EVENT_NOT_STARTED',
+      );
+      await db
+        .update(events)
+        .set({ startsAt: new Date(Date.now() - 2 * hour), endsAt: new Date(Date.now() - 1) })
+        .where(eq(events.id, id));
+      expect(errorCode(await submit(p.cookie, p.attemptId, q.questionId).expect(409))).toBe(
+        'EVENT_ENDED',
+      );
+    });
+
+    test('a Submit outside the contest’s questions, or on someone else’s entry, is refused', async () => {
+      const { slug, id } = await published();
+      const other = await published();
+      const p = await entrant(slug);
+      const stranger = await person(`x@v${randomUUID().slice(0, 6)}.in`);
+      await startNow(id);
+      await startNow(other.id);
+      const rival = await entrant(other.slug);
+      const theirs = contestQuestionSchema.parse(
+        (await call('get', `/contests/${other.slug}/questions/1`, rival.cookie).expect(200)).body,
+      );
+      await submit(p.cookie, p.attemptId, theirs.questionId).expect(404);
+      await submit(stranger.cookie, p.attemptId, theirs.questionId).expect(404);
+    });
+
+    test('the leaderboard is provisional during the contest and final once all is judged', async () => {
+      const { slug, id } = await published();
+      const a = await entrant(slug);
+      const b = await entrant(slug);
+      await entrant(slug); // registered but never submits: not on the board
+      await startNow(id, 30 * 60_000);
+      const q = contestQuestionSchema.parse(
+        (await call('get', `/contests/${slug}/questions/1`, a.cookie).expect(200)).body,
+      );
+      const start = (await db.select().from(events).where(eq(events.id, id)))[0]!.startsAt;
+      const after = (min: number) => new Date(start.getTime() + min * 60_000);
+
+      const aWrong = (await submit(a.cookie, a.attemptId, q.questionId).expect(201)).body as {
+        id: string;
+      };
+      const aRight = (await submit(a.cookie, a.attemptId, q.questionId).expect(201)).body as {
+        id: string;
+      };
+      const bRight = (await submit(b.cookie, b.attemptId, q.questionId).expect(201)).body as {
+        id: string;
+      };
+      // A Run never counts.
+      await submit(b.cookie, b.attemptId, q.questionId, 'RUN').expect(201);
+
+      let live = await board(slug, a.cookie);
+      expect(live).toMatchObject({ state: 'PROVISIONAL', pending: 3, total: 2 });
+
+      await judge(aWrong.id, 'WRONG_ANSWER', after(2));
+      await judge(aRight.id, 'ACCEPTED', after(10));
+      await judge(bRight.id, 'ACCEPTED', after(5));
+      live = await board(slug, a.cookie);
+      expect(live.pending).toBe(0);
+      expect(live.state).toBe('PROVISIONAL');
+      expect(live.items.map((r) => [r.rank, r.username, r.points, r.lastSolvedSeconds])).toEqual([
+        [1, b.username, 100, 300],
+        [2, a.username, 100, 600],
+      ]);
+      expect(live.me).toMatchObject({ username: a.username, rank: 2 });
+      expect(live.items[1]!.questions[0]).toMatchObject({ wrongAttempts: 1, solvedSeconds: 600 });
+
+      await db
+        .update(events)
+        .set({ endsAt: new Date(Date.now() - 1) })
+        .where(eq(events.id, id));
+      expect((await board(slug)).state).toBe('FINAL');
+      expect((await board(slug)).me).toBeNull();
+    });
+
+    test('solved and penalty ranks by solved, then minutes plus 20 per wrong attempt', async () => {
+      const { slug, id } = await published({ scoring: 'PENALTY' });
+      const a = await entrant(slug);
+      const b = await entrant(slug);
+      await startNow(id, 30 * 60_000);
+      const q = contestQuestionSchema.parse(
+        (await call('get', `/contests/${slug}/questions/1`, a.cookie).expect(200)).body,
+      );
+      expect(q.points).toBe(1);
+      const start = (await db.select().from(events).where(eq(events.id, id)))[0]!.startsAt;
+      const after = (min: number) => new Date(start.getTime() + min * 60_000);
+      const ids = async (cookie: string, attemptId: string) =>
+        ((await submit(cookie, attemptId, q.questionId).expect(201)).body as { id: string }).id;
+      const aw = await ids(a.cookie, a.attemptId);
+      const ar = await ids(a.cookie, a.attemptId);
+      const br = await ids(b.cookie, b.attemptId);
+      await judge(aw, 'WRONG_ANSWER', after(1));
+      await judge(ar, 'ACCEPTED', after(3));
+      await judge(br, 'ACCEPTED', after(15));
+      const result = await board(slug);
+      expect(result.scoring).toBe('PENALTY');
+      expect(result.items.map((r) => [r.username, r.solved, r.penalty])).toEqual([
+        [b.username, 1, 15],
+        [a.username, 1, 23],
+      ]);
+    });
   });
 });

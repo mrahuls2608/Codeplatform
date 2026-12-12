@@ -83,3 +83,53 @@ export const contestQuestionParamsSchema = contestSlugParamsSchema.extend({
 
 export type ContestSummary = z.infer<typeof contestSummarySchema>;
 export type ContestDetail = z.infer<typeof contestDetailSchema>;
+
+export const leaderboardCellSchema = z
+  .object({
+    position: z.int(),
+    /** Seconds from the start to the accepted Submit; null when unsolved. */
+    solvedSeconds: z.int().nullable(),
+    wrongAttempts: z.int(),
+    /** A Submit here is still waiting for its verdict. */
+    pending: z.boolean(),
+  })
+  .meta({ id: 'LeaderboardCell' });
+
+export const leaderboardRowSchema = z
+  .object({
+    rank: z.int(),
+    username: z.string(),
+    solved: z.int(),
+    /** Points and time only. */
+    points: z.int().nullable(),
+    /** Solved and penalty only, in minutes. */
+    penalty: z.int().nullable(),
+    /** Points and time only: when the last points were added. */
+    lastSolvedSeconds: z.int().nullable(),
+    questions: z.array(leaderboardCellSchema),
+  })
+  .meta({ id: 'LeaderboardRow' });
+
+/** CON-10: Provisional until every Submit is judged after the end, then Final. */
+export const leaderboardSchema = z
+  .object({
+    state: z.enum(['PROVISIONAL', 'FINAL']),
+    pending: z.int(),
+    scoring: scoringSchema,
+    questions: z.array(z.object({ position: z.int(), title: z.string(), points: z.int() })),
+    items: z.array(leaderboardRowSchema),
+    /** Your own row, wherever it is; null for guests and people not on it. */
+    me: z.union([leaderboardRowSchema, z.null()]),
+    total: z.int(),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: 'Leaderboard' });
+
+export const leaderboardQuerySchema = z.object({
+  cursor: z
+    .string()
+    .regex(/^\d{1,6}$/)
+    .optional(),
+});
+
+export type Leaderboard = z.infer<typeof leaderboardSchema>;
