@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { EVENT_LIMITS, type ManagedEvent, type Quote } from '../../contracts/events.js';
 import { FREE_EVENTS } from '../../contracts/workspaces.js';
 import { withTransaction, type Database, type Transaction } from '../../db/client.js';
@@ -27,8 +27,18 @@ const invalid = (fields: Record<string, string>) =>
   new AppError('VALIDATION_FAILED', undefined, { fields });
 const minutesBetween = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 60_000;
 
+/**
+ * Weekly contests belong to no account; admins run them with the same tools
+ * (RANK-1). They use this in place of a workspace ID.
+ */
+export const WEEKLY = 'weekly';
+
 /** The person's account and role; another account's event is a 404 (AC-CON-1.1). */
 async function access(db: Db, user: SessionUser, workspaceId: string, edit: boolean) {
+  if (workspaceId === WEEKLY) {
+    if (user.role !== 'ADMIN') throw new AppError('NOT_FOUND', 'No such account.');
+    return { role: 'OWNER' as const, row: null };
+  }
   const found = await roleIn(db, user.id, workspaceId);
   if (!found) throw new AppError('NOT_FOUND', 'No such account.');
   if (edit && found.role === 'VIEWER') {
@@ -37,11 +47,17 @@ async function access(db: Db, user: SessionUser, workspaceId: string, edit: bool
   return found;
 }
 
+/** Events of one account, or the weekly contests. */
+const scope = (workspaceId: string) =>
+  workspaceId === WEEKLY
+    ? and(eq(events.kind, 'WEEKLY'), isNull(events.workspaceId))!
+    : eq(events.workspaceId, workspaceId);
+
 async function loadEvent(db: Db, workspaceId: string, id: string, lock = false) {
   const query = db
     .select()
     .from(events)
-    .where(and(eq(events.id, id), eq(events.workspaceId, workspaceId)));
+    .where(and(eq(events.id, id), scope(workspaceId)));
   const [row] = lock ? await query.for('update') : await query;
   if (!row) throw notFound();
   return row;
@@ -160,6 +176,7 @@ export async function toManaged(db: Db, event: EventRow): Promise<ManagedEvent> 
     registered: await registeredCount(db, event.id),
     questions: qs,
     checklist: checklist(event, qs),
+    ratingsAppliedAt: event.ratingsAppliedAt?.toISOString() ?? null,
     createdAt: event.createdAt.toISOString(),
   };
 }
@@ -174,7 +191,7 @@ export async function listEvents(db: Database, user: SessionUser, workspaceId: s
       registered: sql<number>`(SELECT count(*)::int FROM ${attempts} WHERE ${attempts.eventId} = ${events.id})`,
     })
     .from(events)
-    .where(eq(events.workspaceId, workspaceId))
+    .where(scope(workspaceId))
     .orderBy(desc(events.createdAt))
     .limit(200);
   return {
@@ -193,6 +210,7 @@ export async function listEvents(db: Database, user: SessionUser, workspaceId: s
       usedFreeEvent: e.usedFreeEvent,
       registered,
       questionCount,
+      ratingsAppliedAt: e.ratingsAppliedAt?.toISOString() ?? null,
       createdAt: e.createdAt.toISOString(),
     })),
   };
@@ -219,8 +237,9 @@ export async function createEvent(
   },
 ): Promise<ManagedEvent> {
   const { row: ws } = await access(db, user, workspaceId, true);
-  if (ws.status === 'SUSPENDED') throw new AppError('NOT_ALLOWED', 'This account is suspended.');
-  const hiring = ws.type === 'COMPANY';
+  if (ws?.status === 'SUSPENDED') throw new AppError('NOT_ALLOWED', 'This account is suspended.');
+  const weekly = ws === null;
+  const hiring = ws?.type === 'COMPANY';
   const startsAt = new Date(body.startsAt);
   const endsAt = new Date(body.endsAt);
   const problem = timesProblem(startsAt, endsAt);
@@ -228,17 +247,19 @@ export async function createEvent(
   const [row] = await db
     .insert(events)
     .values({
-      kind: hiring ? 'HIRING' : 'CLUB',
-      workspaceId,
+      kind: weekly ? 'WEEKLY' : hiring ? 'HIRING' : 'CLUB',
+      workspaceId: weekly ? null : workspaceId,
       slug: newSlug(body.title),
       title: body.title,
       description: body.description ?? '',
-      scoring: hiring ? null : (body.scoring ?? 'POINTS'),
+      // Weekly contests rank by solved and penalty unless the admin chooses.
+      scoring: hiring ? null : (body.scoring ?? (weekly ? 'PENALTY' : 'POINTS')),
       startsAt,
       endsAt,
       durationMinutes: hiring ? (body.durationMinutes ?? 60) : null,
-      maxPeople: body.maxPeople ?? EVENT_LIMITS.freePeople,
-      maxQuestions: EVENT_LIMITS.freeQuestions,
+      // No size limit for weekly contests (RANK-1).
+      maxPeople: weekly ? null : (body.maxPeople ?? EVENT_LIMITS.freePeople),
+      maxQuestions: weekly ? null : EVENT_LIMITS.freeQuestions,
     })
     .returning();
   return toManaged(db, row!);
@@ -287,7 +308,9 @@ export async function updateEvent(
           body.durationMinutes !== undefined && {
             durationMinutes: body.durationMinutes,
           }),
-        ...(body.maxPeople !== undefined && { maxPeople: body.maxPeople }),
+        // Weekly contests have no size limit (RANK-1).
+        ...(event.kind !== 'WEEKLY' &&
+          body.maxPeople !== undefined && { maxPeople: body.maxPeople }),
       })
       .where(eq(events.id, id))
       .returning();
@@ -335,10 +358,17 @@ export async function setEventQuestions(
         : await tx
             .select({ id: questions.id, type: questions.type })
             .from(questions)
-            .where(and(inArray(questions.id, ids), eq(questions.workspaceId, workspaceId)));
+            .where(
+              and(
+                inArray(questions.id, ids),
+                workspaceId === WEEKLY
+                  ? isNull(questions.workspaceId)
+                  : eq(questions.workspaceId, workspaceId),
+              ),
+            );
     // Another account's question, or a platform one, doesn't exist here (AC-CON-2.1).
     if (own.length !== ids.length) throw new AppError('NOT_FOUND', "This question doesn't exist.");
-    if (event.kind === 'CLUB' && own.some((q) => q.type !== 'CODING')) {
+    if (event.kind !== 'HIRING' && own.some((q) => q.type !== 'CODING')) {
       throw invalid({ questions: 'Contests use coding questions only.' });
     }
     await tx.delete(eventQuestions).where(eq(eventQuestions.eventId, id));
@@ -400,6 +430,9 @@ export async function quoteFor(db: Db, ws: WorkspaceRow, event: EventRow): Promi
 /** GET /workspaces/:wid/events/:id/quote */
 export async function getQuote(db: Database, user: SessionUser, workspaceId: string, id: string) {
   const { row: ws } = await access(db, user, workspaceId, false);
+  if (ws === null) {
+    return { usesFreeEvent: false, freeEventsLeft: 0, lines: [], totalPaise: 0, payable: true };
+  }
   return quoteFor(db, ws, await loadEvent(db, workspaceId, id));
 }
 
@@ -416,6 +449,7 @@ export async function publishEvent(
 ): Promise<ManagedEvent> {
   return withTransaction(db, async (tx) => {
     const { row: ws } = await access(tx, user, workspaceId, true);
+    if (ws === null) return publishWeekly(tx, workspaceId, id);
     if (ws.status !== 'ACTIVE') {
       throw new AppError(
         'NOT_ALLOWED',
@@ -484,6 +518,25 @@ export async function publishEvent(
       .returning();
     return toManaged(tx, row!);
   });
+}
+
+/** Weekly contests are free and have no limits; the checks still apply. */
+async function publishWeekly(tx: Transaction, workspaceId: string, id: string) {
+  const event = await loadEvent(tx, workspaceId, id, true);
+  draftOnly(event);
+  const failed = (await toManaged(tx, event)).checklist.filter((c) => !c.ok);
+  if (failed.length > 0) {
+    throw new AppError(
+      'NOT_READY_TO_PUBLISH',
+      `Not ready yet: ${failed.map((c) => c.label).join('; ')}.`,
+    );
+  }
+  const [row] = await tx
+    .update(events)
+    .set({ status: 'PUBLISHED' })
+    .where(eq(events.id, id))
+    .returning();
+  return toManaged(tx, row!);
 }
 
 /**

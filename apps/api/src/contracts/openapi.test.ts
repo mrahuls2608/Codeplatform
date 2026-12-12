@@ -87,6 +87,16 @@ describe('OpenAPI document', () => {
       '/api/v1/contests/{slug}/questions',
       '/api/v1/contests/{slug}/questions/{position}',
       '/api/v1/contests/{slug}/leaderboard',
+      '/api/v1/rankings',
+      '/api/v1/users/{username}/ratings',
+      '/api/v1/admin/weekly-contests',
+      '/api/v1/admin/weekly-contests/{id}',
+      '/api/v1/admin/weekly-contests/{id}/questions',
+      '/api/v1/admin/weekly-contests/{id}/publish',
+      '/api/v1/admin/weekly-contests/{id}/extend',
+      '/api/v1/admin/weekly-contests/{id}/cancel',
+      '/api/v1/admin/weekly-contests/{id}/results',
+      '/api/v1/admin/weekly-contests/{id}/apply-ratings',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

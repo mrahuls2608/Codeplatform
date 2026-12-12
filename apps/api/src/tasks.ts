@@ -2,6 +2,7 @@ import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, type DatabaseHandle } from './db/client.js';
 import { createSmtpMailer, type Mailer } from './email/mailer.js';
 import { deleteExpiredRateLimits } from './http/rate-limit.js';
+import { replayRatings } from './modules/ratings/index.js';
 import { expireTransfers } from './modules/workspaces/index.js';
 import { createLogger, type Logger } from './logger.js';
 import {
@@ -78,6 +79,15 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const expired = await expireTransfers(db);
       if (expired > 0) logger.info({ expired }, 'Expired ownership transfers');
+    },
+  },
+  {
+    // A rejudge can change a rated weekly contest; recalculate from there (section 6.4).
+    name: 'replay-ratings',
+    everyMs: 60 * 60 * 1000,
+    run: async ({ db }, logger) => {
+      const replayed = await replayRatings(db);
+      if (replayed > 0) logger.info({ replayed }, 'Recalculated ratings after a rejudge');
     },
   },
   {

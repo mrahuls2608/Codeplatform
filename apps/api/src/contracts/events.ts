@@ -52,6 +52,8 @@ export const managedEventSchema = z
     questions: z.array(eventQuestionSchema),
     /** Publishing checks (CON-4); every one must pass. */
     checklist: z.array(checkSchema),
+    /** Weekly contests: when the admin applied ratings (RANK-2). */
+    ratingsAppliedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
   })
   .meta({ id: 'ManagedEvent' });

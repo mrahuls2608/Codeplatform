@@ -11,7 +11,8 @@ import { rateLimit } from './http/rate-limit.js';
 import { requestId } from './http/request-id.js';
 import type { Logger } from './logger.js';
 import { accountRoutes } from './modules/account/index.js';
-import { eventRoutes } from './modules/events/index.js';
+import { eventRoutes, weeklyRoutes } from './modules/events/index.js';
+import { ratingRoutes } from './modules/ratings/index.js';
 import { contestRoutes } from './modules/contests/index.js';
 import { workspaceRoutes } from './modules/workspaces/index.js';
 import { adminRoutes } from './modules/admin/index.js';
@@ -125,6 +126,8 @@ export function createApp({
   api.use(mockRoutes({ db: database.db }));
   api.use(eventRoutes({ db: database.db }));
   api.use(contestRoutes({ db: database.db }));
+  api.use(weeklyRoutes({ db: database.db }));
+  api.use(ratingRoutes({ db: database.db }));
   api.use(workspaceRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);

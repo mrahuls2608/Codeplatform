@@ -14,6 +14,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { questions } from './questions.js';
+import { users } from './users.js';
 import { workspaces } from './workspaces.js';
 
 const time = () => timestamp({ withTimezone: true });
@@ -118,5 +119,25 @@ export const prices = pgTable(
       'prices_amounts_check',
       sql`${t.basePaise} >= 0 AND ${t.extraQuestionPaise} >= 0 AND ${t.extraPersonPaise} >= 0`,
     ),
+  ],
+);
+
+/** What one weekly contest did to each participant's rating (RANK-2, section 6.4). */
+export const ratingChanges = pgTable(
+  'rating_changes',
+  {
+    eventId: uuid()
+      .notNull()
+      .references(() => events.id),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    rank: integer().notNull(),
+    before: integer().notNull(),
+    after: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index('rating_changes_user_idx').on(t.userId),
   ],
 );

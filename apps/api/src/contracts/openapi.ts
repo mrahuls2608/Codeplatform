@@ -75,8 +75,12 @@ import {
   createEventBodySchema,
   eventQuestionsBodySchema,
   managedEventListSchema,
+  createEventBodySchema as weeklyCreateSchema,
+  eventQuestionsBodySchema as weeklyQuestionsSchema,
   extendEventBodySchema,
+  managedEventListSchema as weeklyListSchema,
   managedEventSchema,
+  updateEventBodySchema as weeklyUpdateSchema,
   quoteSchema,
   updateEventBodySchema,
 } from './events.js';
@@ -85,8 +89,12 @@ import {
   contestListSchema,
   contestQuerySchema,
   contestQuestionListSchema,
+  appliedRatingsSchema,
   contestQuestionSchema,
   eventResultsSchema,
+  rankingsQuerySchema,
+  rankingsSchema,
+  ratingHistorySchema,
   leaderboardQuerySchema,
   leaderboardSchema,
   registrationSchema,
@@ -1402,6 +1410,138 @@ export function buildOpenApiDocument() {
       409: error('EVENT_NOT_STARTED'),
     },
   });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/rankings',
+    tags: ['Rankings'],
+    summary: 'Rated people by rating; equal ratings share a rank',
+    request: { query: rankingsQuerySchema },
+    responses: { 200: { description: '50 a page', content: json(rankingsSchema) } },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/users/{username}/ratings',
+    tags: ['Rankings'],
+    summary: 'Rating, stars, rank and history after each weekly contest',
+    request: { params: z.object({ username: z.string() }) },
+    responses: {
+      200: { description: 'History, oldest first', content: json(ratingHistorySchema) },
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  const weeklyId = z.object({ id: z.uuid() });
+  const weeklyErrors = {
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_ALLOWED: admins only'),
+    404: error('NOT_FOUND'),
+  };
+  const weekly = (
+    method: 'get' | 'post' | 'patch' | 'put' | 'delete',
+    path: string,
+    summary: string,
+    ok: { status: number; description: string; schema?: z.ZodType },
+    request: Record<string, unknown> = {},
+    extra: Record<number, ReturnType<typeof error>> = {},
+  ) =>
+    registry.registerPath({
+      method,
+      path: `/api/v1/admin/weekly-contests${path}`,
+      tags: ['Weekly contests'],
+      summary,
+      security: signedIn,
+      request: { ...(path.includes('{id}') && { params: weeklyId }), ...request },
+      responses: {
+        [ok.status]: {
+          description: ok.description,
+          ...(ok.schema && { content: json(ok.schema) }),
+        },
+        ...weeklyErrors,
+        ...extra,
+      },
+    });
+  weekly('get', '', 'Weekly contests, newest first', {
+    status: 200,
+    description: 'List',
+    schema: weeklyListSchema,
+  });
+  weekly(
+    'post',
+    '',
+    'Create a draft weekly contest',
+    { status: 201, description: 'Draft', schema: managedEventSchema },
+    { body: { content: json(weeklyCreateSchema) } },
+  );
+  weekly('get', '/{id}', 'One weekly contest with its checks', {
+    status: 200,
+    description: 'The contest',
+    schema: managedEventSchema,
+  });
+  weekly(
+    'patch',
+    '/{id}',
+    'Edit a draft',
+    { status: 200, description: 'Saved', schema: managedEventSchema },
+    { body: { content: json(weeklyUpdateSchema) } },
+    { 409: error('EVENT_LOCKED') },
+  );
+  weekly(
+    'delete',
+    '/{id}',
+    'Delete a draft',
+    { status: 204, description: 'Deleted' },
+    {},
+    { 409: error('EVENT_LOCKED') },
+  );
+  weekly(
+    'put',
+    '/{id}/questions',
+    'Set its platform coding questions, in order',
+    { status: 200, description: 'Saved', schema: managedEventSchema },
+    { body: { content: json(weeklyQuestionsSchema) } },
+    { 409: error('EVENT_LOCKED') },
+  );
+  weekly(
+    'post',
+    '/{id}/publish',
+    'Open registration when every check passes',
+    { status: 200, description: 'Published', schema: managedEventSchema },
+    {},
+    { 409: error('NOT_READY_TO_PUBLISH; EVENT_LOCKED') },
+  );
+  weekly(
+    'post',
+    '/{id}/extend',
+    'Move the end later',
+    { status: 200, description: 'Extended', schema: managedEventSchema },
+    { body: { content: json(extendEventBodySchema) } },
+    { 409: error('EVENT_LOCKED; EVENT_ENDED') },
+  );
+  weekly(
+    'post',
+    '/{id}/cancel',
+    'Cancel before the start',
+    { status: 200, description: 'Cancelled', schema: managedEventSchema },
+    {},
+    { 409: error('EVENT_LOCKED') },
+  );
+  weekly(
+    'get',
+    '/{id}/results',
+    'Everyone’s standing',
+    { status: 200, description: 'Results', schema: eventResultsSchema },
+    {},
+    { 409: error('EVENT_NOT_STARTED') },
+  );
+  weekly(
+    'post',
+    '/{id}/apply-ratings',
+    'Apply ratings once the standings are final; once only, in order',
+    { status: 200, description: 'Applied', schema: appliedRatingsSchema },
+    {},
+    { 409: error('ALREADY_DECIDED; EVENT_NOT_STARTED') },
+  );
 
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',

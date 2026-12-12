@@ -138,3 +138,49 @@ export type Leaderboard = z.infer<typeof leaderboardSchema>;
 export const eventResultsSchema = leaderboardSchema
   .omit({ me: true, nextCursor: true })
   .meta({ id: 'EventResults' });
+
+export const rankingRowSchema = z
+  .object({
+    rank: z.int(),
+    username: z.string(),
+    rating: z.int(),
+    stars: z.int().min(1).max(7),
+    contests: z.int(),
+  })
+  .meta({ id: 'RankingRow' });
+
+export const rankingsSchema = z
+  .object({
+    items: z.array(rankingRowSchema),
+    total: z.int(),
+    page: z.int(),
+    pageSize: z.int(),
+  })
+  .meta({ id: 'Rankings' });
+
+export const rankingsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+
+export const ratingHistorySchema = z
+  .object({
+    /** Null until the first weekly contest. */
+    rating: z.int().nullable(),
+    stars: z.int().nullable(),
+    rank: z.int().nullable(),
+    history: z.array(
+      z.object({
+        slug: z.string(),
+        title: z.string(),
+        endsAt: z.iso.datetime(),
+        rank: z.int(),
+        before: z.int(),
+        after: z.int(),
+      }),
+    ),
+  })
+  .meta({ id: 'RatingHistory' });
+
+export const appliedRatingsSchema = z
+  .object({ participants: z.int() })
+  .meta({ id: 'AppliedRatings' });
