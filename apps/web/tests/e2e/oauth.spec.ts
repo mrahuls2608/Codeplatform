@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '../support/test';
-import { fakeLinks, newPerson, signOut, signUp } from '../support/auth';
+import { fakeLinks, newPerson, ready, signOut, signUp } from '../support/auth';
 
 /** What the fake Google or GitHub will say when the button is pressed. */
 async function provider(
@@ -63,6 +63,8 @@ test.describe('a new person (AC-AUTH-2.1)', () => {
     await page.goto('/signup');
     await page.getByRole('link', { name: 'Continue with GitHub' }).click();
     await expect(page.getByText('Signing up with GitHub as')).toBeVisible();
+    // Typed before the page is live, the name would be replaced by the suggestion.
+    await ready(page);
     await page.getByLabel('Username').fill(taken.username);
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText('This username is taken. Try another.')).toBeVisible();

@@ -341,7 +341,22 @@ const standingsCache = new Map<
 >();
 const STANDINGS_CACHE_SIZE = 200;
 
-async function cachedStandings(db: Db, event: EventRow, now: Date) {
+/**
+ * Change checks in flight, by event. Readers who arrive while one runs share
+ * it instead of each asking the database, so a burst costs one query.
+ */
+const stampsInFlight = new Map<string, Promise<string>>();
+
+/** A key that changes whenever a Submit arrives or gets its verdict. */
+function standingsKey(db: Db, event: EventRow): Promise<string> {
+  const running = stampsInFlight.get(event.id);
+  if (running) return running;
+  const key = readStandingsKey(db, event).finally(() => stampsInFlight.delete(event.id));
+  stampsInFlight.set(event.id, key);
+  return key;
+}
+
+async function readStandingsKey(db: Db, event: EventRow): Promise<string> {
   const [stamp] = await db
     .select({
       submits: count(),
@@ -358,12 +373,16 @@ async function cachedStandings(db: Db, event: EventRow, now: Date) {
         eq(submissions.mode, 'SUBMIT'),
       ),
     );
-  const key = [
+  return [
     stamp?.submits ?? 0,
     stamp?.latest ?? '',
     event.scoring,
     event.startsAt.toISOString(),
   ].join('|');
+}
+
+async function cachedStandings(db: Db, event: EventRow, now: Date) {
+  const key = await standingsKey(db, event);
   let hit = standingsCache.get(event.id);
   if (hit?.key !== key) {
     hit = { key, standings: eventStandings(db, event, now) };
