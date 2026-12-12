@@ -62,7 +62,14 @@ export function mockRoutes({ db }: { db: Database }): Router {
 
   router.post('/attempts/:id/activity', async (req, res) => {
     const { body } = validate(req, { body: activityBodySchema });
-    await addActivity(db, currentUser(req), idOf(req.params), body.questionId, body.seconds);
+    await addActivity(
+      db,
+      currentUser(req),
+      idOf(req.params),
+      body.questionId,
+      body.seconds,
+      body.signals,
+    );
     res.status(204).end();
   });
 

@@ -50,7 +50,20 @@ export const activityBodySchema = z
   .strictObject({
     questionId: z.uuid(),
     /** Seconds since the last report, while the question was on screen. */
-    seconds: z.number().int().min(1).max(300),
+    seconds: z.number().int().min(0).max(300),
+    /**
+     * Hiring tests only (HIRE-4): tab switches and pastes since the last report.
+     * A paste sends its length, never its text.
+     */
+    signals: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['TAB_HIDDEN', 'PASTE']),
+          size: z.number().int().min(0).max(1_000_000).optional(),
+        }),
+      )
+      .max(50)
+      .optional(),
   })
   .meta({ id: 'ActivityBody' });
 

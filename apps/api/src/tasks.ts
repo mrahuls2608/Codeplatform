@@ -10,6 +10,7 @@ import {
   deleteOldEmailTokens,
   deleteOldOAuthSignups,
 } from './modules/auth/index.js';
+import { deleteOldCandidates } from './modules/hiring/index.js';
 import { findProblems, finishExpiredAttempts, sendAlerts } from './modules/ops/index.js';
 import {
   failExhaustedJobs,
@@ -43,6 +44,14 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const finished = await finishExpiredAttempts(db);
       if (finished > 0) logger.info({ finished }, 'Finished tests whose time ran out');
+    },
+  },
+  {
+    name: 'delete-old-candidates',
+    everyMs: 60 * 60 * 1000,
+    run: async ({ db }, logger) => {
+      const deleted = await deleteOldCandidates(db);
+      if (deleted > 0) logger.info({ deleted }, 'Deleted candidate data past its keep date');
     },
   },
   {

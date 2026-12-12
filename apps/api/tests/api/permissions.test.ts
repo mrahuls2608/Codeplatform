@@ -69,6 +69,16 @@ const table: Record<string, Who> = {
   'POST /api/v1/workspaces/:wid/events/:id/cancel': 'user',
   'GET /api/v1/workspaces/:wid/events/:id/results': 'user',
   'GET /api/v1/workspaces/:wid/events/:id/results.csv': 'user',
+  'GET /api/v1/workspaces/:wid/events/:id/invites': 'user',
+  'POST /api/v1/workspaces/:wid/events/:id/invites/check': 'user',
+  'POST /api/v1/workspaces/:wid/events/:id/invites': 'user',
+  'DELETE /api/v1/workspaces/:wid/events/:id/invites/:inviteId': 'user',
+  'GET /api/v1/workspaces/:wid/events/:id/candidates': 'user',
+  'GET /api/v1/workspaces/:wid/events/:id/candidates.csv': 'user',
+  'GET /api/v1/workspaces/:wid/events/:id/candidates/:attemptId': 'user',
+  'DELETE /api/v1/workspaces/:wid/events/:id/candidates/:attemptId': 'user',
+  'GET /api/v1/hiring-invites/:token': 'user',
+  'POST /api/v1/hiring-invites/:token/start': 'user',
   'GET /api/v1/contests': 'public',
   'GET /api/v1/contests/:slug': 'public',
   'POST /api/v1/contests/:slug/registration': 'user',
@@ -90,6 +100,12 @@ const table: Record<string, Who> = {
   'GET /api/v1/admin/weekly-contests/:id/results': 'admin',
   'POST /api/v1/admin/weekly-contests/:id/apply-ratings': 'admin',
   'POST /api/v1/admin/weekly-contests/:id/publish-questions': 'admin',
+  'GET /api/v1/workspaces/:id/members': 'user',
+  'POST /api/v1/workspaces/:id/members': 'user',
+  'PATCH /api/v1/workspaces/:id/members/:userId': 'user',
+  'DELETE /api/v1/workspaces/:id/members/:userId': 'user',
+  'DELETE /api/v1/workspaces/:id/member-invites/:inviteId': 'user',
+  'POST /api/v1/member-invites/accept': 'user',
   'POST /api/v1/workspaces/:id/transfer': 'user',
   'DELETE /api/v1/workspaces/:id/transfer': 'user',
   'POST /api/v1/transfers/confirm': 'public',
@@ -215,6 +231,10 @@ describe('permission table', () => {
       .replace(':number', '1')
       .replace(':position', '1')
       .replace(':questionId', randomUUID())
+      .replace(':userId', randomUUID())
+      .replace(':inviteId', randomUUID())
+      .replace(':attemptId', randomUUID())
+      .replace(':token', 'x'.repeat(43))
       .replace(':room', 'question-no-such-question');
 
   test.each(Object.entries(table))('%s is for %s', async (route, who) => {

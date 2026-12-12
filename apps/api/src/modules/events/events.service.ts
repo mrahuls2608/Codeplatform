@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { EVENT_LIMITS, type ManagedEvent, type Quote } from '../../contracts/events.js';
 import { FREE_EVENTS } from '../../contracts/workspaces.js';
 import { withTransaction, type Database, type Transaction } from '../../db/client.js';
@@ -34,7 +34,7 @@ const minutesBetween = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 60_00
 export const WEEKLY = 'weekly';
 
 /** The person's account and role; another account's event is a 404 (AC-CON-1.1). */
-async function access(db: Db, user: SessionUser, workspaceId: string, edit: boolean) {
+export async function access(db: Db, user: SessionUser, workspaceId: string, edit: boolean) {
   if (workspaceId === WEEKLY) {
     if (user.role !== 'ADMIN') throw new AppError('NOT_FOUND', 'No such account.');
     return { role: 'OWNER' as const, row: null };
@@ -53,7 +53,7 @@ const scope = (workspaceId: string) =>
     ? and(eq(events.kind, 'WEEKLY'), isNull(events.workspaceId))!
     : eq(events.workspaceId, workspaceId);
 
-async function loadEvent(db: Db, workspaceId: string, id: string, lock = false) {
+export async function loadEvent(db: Db, workspaceId: string, id: string, lock = false) {
   const query = db
     .select()
     .from(events)
@@ -149,6 +149,7 @@ async function eventQuestionsOf(db: Db, eventId: string): Promise<ManagedEvent['
       position: r.link.position,
       points: r.link.points,
       missing: await missingParts(db, r.q),
+      global: r.q.workspaceId === null && r.q.status === 'PUBLISHED',
     })),
   );
 }
@@ -363,7 +364,13 @@ export async function setEventQuestions(
                 inArray(questions.id, ids),
                 workspaceId === WEEKLY
                   ? isNull(questions.workspaceId)
-                  : eq(questions.workspaceId, workspaceId),
+                  : event.kind === 'HIRING'
+                    ? // Hiring tests may also use published global questions (HIRE-1).
+                      or(
+                        eq(questions.workspaceId, workspaceId),
+                        and(isNull(questions.workspaceId), eq(questions.status, 'PUBLISHED')),
+                      )
+                    : eq(questions.workspaceId, workspaceId),
               ),
             );
     // Another account's question, or a platform one, doesn't exist here (AC-CON-2.1).

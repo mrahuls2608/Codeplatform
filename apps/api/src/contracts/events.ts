@@ -29,6 +29,8 @@ export const eventQuestionSchema = z
     points: z.int(),
     /** What the question still needs before the event can publish. */
     missing: z.array(z.string()),
+    /** A published global question: anyone can practise it, so candidates may have seen it (AC-HIRE-1.1). */
+    global: z.boolean(),
   })
   .meta({ id: 'EventQuestion' });
 

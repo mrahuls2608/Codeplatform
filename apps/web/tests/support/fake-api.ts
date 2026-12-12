@@ -1619,6 +1619,7 @@ function toManagedEvent(e: FakeEvent) {
         position: i + 1,
         points: x.points,
         missing: q.ready ? [] : ['at least one hidden test'],
+        global: false,
       };
     }),
     checklist: checklistOf(e),

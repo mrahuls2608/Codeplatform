@@ -160,3 +160,53 @@ export type Transfer = z.infer<typeof transferSchema>;
 export type AdminTransfer = z.infer<typeof adminTransferSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type AdminWorkspace = z.infer<typeof adminWorkspaceSchema>;
+
+// Company team (ACC-3).
+
+export const memberRoleSchema = z.enum(['RECRUITER', 'VIEWER']);
+
+export const memberSchema = z
+  .object({
+    userId: z.uuid(),
+    username: z.string(),
+    email: z.string(),
+    role: z.enum(['OWNER', 'RECRUITER', 'VIEWER']),
+  })
+  .meta({ id: 'Member' });
+
+export const memberInviteSchema = z
+  .object({
+    id: z.uuid(),
+    email: z.string(),
+    role: memberRoleSchema,
+    expiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'MemberInvite' });
+
+export const teamSchema = z
+  .object({ members: z.array(memberSchema), invites: z.array(memberInviteSchema) })
+  .meta({ id: 'Team' });
+
+export const inviteMemberBodySchema = z
+  .strictObject({
+    email: z
+      .string({ error: 'Enter their email.' })
+      .trim()
+      .toLowerCase()
+      .pipe(z.email('Enter their email.')),
+    role: memberRoleSchema,
+  })
+  .meta({ id: 'InviteMember' });
+
+export const memberRoleBodySchema = z
+  .strictObject({ role: memberRoleSchema })
+  .meta({ id: 'MemberRole' });
+
+export const memberParamsSchema = z.object({ id: z.uuid(), userId: z.uuid() });
+export const memberInviteParamsSchema = z.object({ id: z.uuid(), inviteId: z.uuid() });
+
+export const memberAcceptedSchema = z
+  .object({ workspaceId: z.uuid(), workspaceName: z.string(), role: memberRoleSchema })
+  .meta({ id: 'MemberAccepted' });
+
+export type Team = z.infer<typeof teamSchema>;

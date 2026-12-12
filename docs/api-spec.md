@@ -104,8 +104,9 @@ Deleting an account (AUTH-6):
 | `GET /workspaces/:id/members` | Company view | Team and pending invites |
 | `POST /workspaces/:id/members` | Company owner | `{ email, role }` |
 | `PATCH /workspaces/:id/members/:userId` | Company owner | `{ role }` |
-| `DELETE /workspaces/:id/members/:userId` | Company owner | Removes access |
-| `POST /member-invites/accept` | Verified | `{ token }` |
+| `DELETE /workspaces/:id/members/:userId` | Company owner | Removes access; their next request is refused |
+| `DELETE /workspaces/:id/member-invites/:inviteId` | Company owner | Withdraws an invite |
+| `POST /member-invites/accept` | Verified, with the invited email | `{ token }`; the link from the email, valid 7 days |
 | `POST /workspaces/:id/transfer` | Owner | `{ toEmail }` → open transfer |
 | `DELETE /workspaces/:id/transfer` | Owner | Cancels it |
 | `POST /transfers/confirm` | Public | `{ token }` from the registered owner's email |
@@ -253,13 +254,18 @@ MCQ questions never include `isCorrect` or an explanation, except in a finished 
 
 | Method and path | Who | What it does |
 | --- | --- | --- |
-| `POST /workspaces/:wid/events/:id/invites` | Company edit | `{ emails: [] }` |
+| `GET /workspaces/:wid/events/:id/invites` | Company view | Invites, their state and places left |
+| `POST /workspaces/:wid/events/:id/invites` | Company edit | `{ emails: [] }`; published and open tests only. A repeat sends a fresh link |
 | `POST /workspaces/:wid/events/:id/invites/check` | Company edit | Checks a CSV without sending |
 | `DELETE /workspaces/:wid/events/:id/invites/:inviteId` | Company edit | Frees the place if unused |
-| `GET /workspaces/:wid/events/:id/candidates/:attemptId` | Company view | Full candidate report |
+| `GET /workspaces/:wid/events/:id/candidates` | Company view | Ranked list: score, time, tab switches, pastes |
+| `GET /workspaces/:wid/events/:id/candidates.csv` | Company view | The same list as CSV |
+| `GET /workspaces/:wid/events/:id/candidates/:attemptId` | Company view | Full candidate report, once finished |
 | `DELETE /workspaces/:wid/events/:id/candidates/:attemptId` | Company owner | Deletes the candidate's data |
 | `GET /hiring-invites/:token` | User | Company, title, length and rules, if the email matches |
-| `POST /hiring-invites/:token/start` | User | `{ consent: true }` → attempt |
+| `POST /hiring-invites/:token/start` | User | `{ consent: true }` → attempt, with the full length; once only |
+
+Hiring tests may use the company's own questions and published global ones. Candidates use the attempt endpoints in section 6; their Submits come back without a verdict, and `/attempts/:id/report` is refused (HIRE-6). Tab switches and pastes are sent with `/attempts/:id/activity` as `signals: [{ kind, size? }]`; pasted text is never sent. Candidate data is deleted 180 days after the test closes.
 
 ## 9. Writing questions
 

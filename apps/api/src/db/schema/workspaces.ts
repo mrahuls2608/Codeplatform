@@ -22,6 +22,7 @@ export const workspaceStatuses = ['PENDING', 'ACTIVE', 'SUSPENDED', 'CLOSED'] as
 export const memberRoles = ['RECRUITER', 'VIEWER'] as const;
 export type WorkspaceType = (typeof workspaceTypes)[number];
 export type WorkspaceStatus = (typeof workspaceStatuses)[number];
+export type MemberRole = (typeof memberRoles)[number];
 
 /**
  * Contest and company accounts (docs/data-model.md, section 2). One per main

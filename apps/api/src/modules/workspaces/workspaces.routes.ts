@@ -8,6 +8,10 @@ import {
   transferDecisionBodySchema,
   transferTokenBodySchema,
   updateWorkspaceBodySchema,
+  inviteMemberBodySchema,
+  memberInviteParamsSchema,
+  memberParamsSchema,
+  memberRoleBodySchema,
   workspaceIdParamsSchema,
 } from '../../contracts/workspaces.js';
 import type { Database } from '../../db/client.js';
@@ -34,6 +38,14 @@ import {
   objectToTransfer,
   startTransfer,
 } from './transfers.service.js';
+import {
+  acceptMemberInvite,
+  cancelMemberInvite,
+  changeMemberRole,
+  inviteMember,
+  removeMember,
+  team,
+} from './members.service.js';
 
 /** A malformed ID is an account that doesn't exist. */
 function workspaceId(params: unknown): string {
@@ -65,6 +77,47 @@ export function workspaceRoutes(deps: { db: Database; mailer: Mailer; appOrigin:
   router.post('/workspaces/:id/close', requireUser, async (req, res) => {
     await closeWorkspace(db, currentUser(req).id, workspaceId(req.params));
     res.status(204).end();
+  });
+
+  // Company team (ACC-3).
+  const member = (params: unknown) => {
+    const parsed = memberParamsSchema.safeParse(params);
+    if (!parsed.success) throw new AppError('NOT_FOUND', 'This person is not on the team.');
+    return parsed.data;
+  };
+
+  router.get('/workspaces/:id/members', requireUser, async (req, res) => {
+    res.json(await team(db, currentUser(req).id, workspaceId(req.params)));
+  });
+
+  router.post('/workspaces/:id/members', requireUser, async (req, res) => {
+    const id = workspaceId(req.params);
+    const { body } = validate(req, { body: inviteMemberBodySchema });
+    res.status(201).json(await inviteMember(deps, req.log, currentUser(req).id, id, body));
+  });
+
+  router.patch('/workspaces/:id/members/:userId', requireUser, async (req, res) => {
+    const { id, userId } = member(req.params);
+    const { body } = validate(req, { body: memberRoleBodySchema });
+    res.json(await changeMemberRole(db, currentUser(req).id, id, userId, body.role));
+  });
+
+  router.delete('/workspaces/:id/members/:userId', requireUser, async (req, res) => {
+    const { id, userId } = member(req.params);
+    await removeMember(db, currentUser(req).id, id, userId);
+    res.status(204).end();
+  });
+
+  router.delete('/workspaces/:id/member-invites/:inviteId', requireUser, async (req, res) => {
+    const parsed = memberInviteParamsSchema.safeParse(req.params);
+    if (!parsed.success) throw new AppError('NOT_FOUND', 'No such invite.');
+    await cancelMemberInvite(db, currentUser(req).id, parsed.data.id, parsed.data.inviteId);
+    res.status(204).end();
+  });
+
+  router.post('/member-invites/accept', requireUser, requireVerifiedEmail(db), async (req, res) => {
+    const { body } = validate(req, { body: transferTokenBodySchema });
+    res.json(await acceptMemberInvite(db, currentUser(req).id, body.token));
   });
 
   // Ownership transfers (ACC-6).

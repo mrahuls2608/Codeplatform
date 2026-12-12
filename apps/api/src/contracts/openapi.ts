@@ -66,6 +66,20 @@ import {
   reportSchema,
 } from './mock.js';
 import {
+  candidateReportSchema,
+  hiringInviteSchema,
+  hiringResultsSchema,
+  hiringStartedSchema,
+  inviteCheckSchema,
+  inviteEmailsBodySchema,
+  inviteListSchema,
+  startHiringBodySchema,
+} from './hiring.js';
+import {
+  inviteMemberBodySchema,
+  memberAcceptedSchema,
+  memberRoleBodySchema,
+  teamSchema,
   adminStartTransferBodySchema,
   adminTransferListSchema,
   adminWorkspaceListSchema,
@@ -1041,6 +1055,83 @@ export function buildOpenApiDocument() {
     404: error('NOT_FOUND'),
   };
 
+  const memberParam = z.object({ id: z.uuid(), userId: z.uuid() });
+  const teamErrors = {
+    401: error('NOT_SIGNED_IN'),
+    403: error('NOT_ALLOWED: not the owner, or not a company account'),
+    404: error('NOT_FOUND'),
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{id}/members',
+    tags: ['Accounts'],
+    summary: 'The company team and invites not yet accepted (ACC-3). Anyone on the team.',
+    security: signedIn,
+    request: { params: workspaceParam },
+    responses: { 200: { description: 'The team', content: json(teamSchema) }, ...teamErrors },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{id}/members',
+    tags: ['Accounts'],
+    summary:
+      'Invite someone as Recruiter or Viewer; the link works only for that email. Owner only.',
+    security: signedIn,
+    request: { params: workspaceParam, body: { content: json(inviteMemberBodySchema) } },
+    responses: {
+      201: { description: 'The team, with the new invite', content: json(teamSchema) },
+      400: error('VALIDATION_FAILED: already on the team'),
+      ...teamErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/workspaces/{id}/members/{userId}',
+    tags: ['Accounts'],
+    summary: "Change a team member's role. Owner only.",
+    security: signedIn,
+    request: { params: memberParam, body: { content: json(memberRoleBodySchema) } },
+    responses: { 200: { description: 'The team', content: json(teamSchema) }, ...teamErrors },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{id}/members/{userId}',
+    tags: ['Accounts'],
+    summary: 'Remove a team member; their next request is refused (AC-ACC-3.2). Owner only.',
+    security: signedIn,
+    request: { params: memberParam },
+    responses: { 204: { description: 'Removed' }, ...teamErrors },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{id}/member-invites/{inviteId}',
+    tags: ['Accounts'],
+    summary: 'Withdraw an invite. Owner only.',
+    security: signedIn,
+    request: { params: z.object({ id: z.uuid(), inviteId: z.uuid() }) },
+    responses: { 204: { description: 'Withdrawn' }, ...teamErrors },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/member-invites/accept',
+    tags: ['Accounts'],
+    summary: 'Join the team, signed in with the invited and verified email',
+    security: signedIn,
+    request: { body: { content: json(transferTokenBodySchema) } },
+    responses: {
+      200: { description: 'Joined', content: json(memberAcceptedSchema) },
+      400: error('BAD_TOKEN: used, expired or unknown'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: signed in with another email; EMAIL_NOT_VERIFIED'),
+    },
+  });
+
   registry.registerPath({
     method: 'post',
     path: '/api/v1/workspaces/{id}/transfer',
@@ -1321,6 +1412,146 @@ export function buildOpenApiDocument() {
       },
       ...eventErrors,
       409: error('EVENT_NOT_STARTED'),
+    },
+  });
+
+  // Hiring tests only (HIRE-2 to HIRE-7).
+  const inviteParams = z.object({ wid: z.uuid(), id: z.uuid(), inviteId: z.uuid() });
+  const candidateParams = z.object({ wid: z.uuid(), id: z.uuid(), attemptId: z.uuid() });
+  const tokenParams = z.object({ token: z.string() });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/invites',
+    tags: ['Hiring'],
+    summary: 'Invited candidates and places left',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: { 200: { description: 'Invites', content: json(inviteListSchema) }, ...eventErrors },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events/{id}/invites/check',
+    tags: ['Hiring'],
+    summary: 'Check a pasted or uploaded list without sending (AC-HIRE-2.2)',
+    security: signedIn,
+    request: { params: eventParams, body: { content: json(inviteEmailsBodySchema) } },
+    responses: {
+      200: {
+        description: 'Valid, invalid, repeated and already invited',
+        content: json(inviteCheckSchema),
+      },
+      ...eventErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events/{id}/invites',
+    tags: ['Hiring'],
+    summary: 'Send private links; one per address, and a repeat sends a fresh link (HIRE-2)',
+    security: signedIn,
+    request: { params: eventParams, body: { content: json(inviteEmailsBodySchema) } },
+    responses: {
+      201: { description: 'Invites', content: json(inviteListSchema) },
+      400: error('VALIDATION_FAILED: invalid addresses'),
+      ...eventErrors,
+      409: error('EVENT_LOCKED: not published, or closed; EVENT_FULL'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{wid}/events/{id}/invites/{inviteId}',
+    tags: ['Hiring'],
+    summary: 'Withdraw an invite the candidate hasn’t used, freeing the place',
+    security: signedIn,
+    request: { params: inviteParams },
+    responses: { 204: { description: 'Withdrawn' }, ...eventErrors },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/candidates',
+    tags: ['Hiring'],
+    summary: 'Every candidate, ranked by score then time (HIRE-5)',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: { description: 'Ranked list', content: json(hiringResultsSchema) },
+      ...eventErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/candidates.csv',
+    tags: ['Hiring'],
+    summary: 'The same list as a CSV file (AC-HIRE-5.1)',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: {
+        description: 'CSV, one row per candidate',
+        content: { 'text/csv': { schema: z.string() } },
+      },
+      ...eventErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/candidates/{attemptId}',
+    tags: ['Hiring'],
+    summary: 'One candidate’s answers, code, time and signals, once finished',
+    security: signedIn,
+    request: { params: candidateParams },
+    responses: {
+      200: { description: 'Report', content: json(candidateReportSchema) },
+      ...eventErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{wid}/events/{id}/candidates/{attemptId}',
+    tags: ['Hiring'],
+    summary: 'Delete a candidate’s answers, code, signals and invite now (HIRE-7). Owner only.',
+    security: signedIn,
+    request: { params: candidateParams },
+    responses: { 204: { description: 'Deleted' }, ...eventErrors },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/hiring-invites/{token}',
+    tags: ['Hiring'],
+    summary: 'The start page, for the invited, verified email only (AC-HIRE-2.1)',
+    security: signedIn,
+    request: { params: tokenParams },
+    responses: {
+      200: { description: 'Test and recording notice', content: json(hiringInviteSchema) },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: signed in with another email'),
+      404: error('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/hiring-invites/{token}/start',
+    tags: ['Hiring'],
+    summary: 'Start once, after agreeing to the notice, with the full length (HIRE-3, HIRE-4)',
+    security: signedIn,
+    request: { params: tokenParams, body: { content: json(startHiringBodySchema) } },
+    responses: {
+      201: { description: 'The attempt', content: json(hiringStartedSchema) },
+      400: error('VALIDATION_FAILED: no consent'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: signed in with another email'),
+      404: error('NOT_FOUND'),
+      409: error('ATTEMPT_FINISHED; EVENT_NOT_STARTED; EVENT_LOCKED: closed'),
     },
   });
 

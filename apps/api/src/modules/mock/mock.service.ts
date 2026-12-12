@@ -20,6 +20,7 @@ import {
 } from '../../db/schema/index.js';
 import { AppError } from '../../http/errors.js';
 import { databaseError, type SessionUser } from '../auth/index.js';
+import { recordSignals } from '../hiring/signals.js';
 import { codingDetail } from '../questions/questions.service.js';
 
 type Settings = z.output<typeof mockSettingsSchema>;
@@ -204,17 +205,29 @@ export async function viewAttempt(
   const questionsOut = await Promise.all(
     rows.map(async ({ aq, q }) => {
       const own = options.filter((o) => o.questionId === q.id);
+      const detail = q.type === 'CODING' ? await codingDetail(db, user.id, q) : null;
       return {
         position: aq.position,
         points: aq.points,
         type: q.type,
-        coding: q.type === 'CODING' ? await codingDetail(db, user.id, q) : null,
+        coding:
+          detail && attempt.kind !== 'MOCK'
+            ? {
+                ...detail,
+                // Company questions have no slug or difficulty; candidates see no hints (HIRE-6).
+                slug: q.slug ?? `q-${q.id}`,
+                difficulty: q.difficulty ?? 'MEDIUM',
+                solved: null,
+                hintCount: 0,
+                hasSolution: false,
+              }
+            : detail,
         mcq:
           q.type === 'MCQ'
             ? {
                 id: q.id,
                 title: q.title,
-                difficulty: q.difficulty!,
+                difficulty: q.difficulty ?? 'MEDIUM',
                 statement: q.statement,
                 multiple: own.filter((o) => o.isCorrect).length > 1,
                 options: own.map((o) => ({ position: o.position, body: o.body })),
@@ -289,16 +302,23 @@ export async function addActivity(
   id: string,
   questionId: string,
   seconds: number,
+  signals: { kind: 'TAB_HIDDEN' | 'PASTE'; size?: number | undefined }[] = [],
 ) {
   const attempt = await openAttempt(db, user.id, id);
   await inAttempt(db, attempt.id, questionId);
-  await db
-    .insert(attemptAnswers)
-    .values({ attemptId: attempt.id, questionId, secondsSpent: seconds })
-    .onConflictDoUpdate({
-      target: [attemptAnswers.attemptId, attemptAnswers.questionId],
-      set: { secondsSpent: sql`${attemptAnswers.secondsSpent} + ${seconds}` },
-    });
+  if (seconds > 0)
+    await db
+      .insert(attemptAnswers)
+      .values({ attemptId: attempt.id, questionId, secondsSpent: seconds })
+      .onConflictDoUpdate({
+        target: [attemptAnswers.attemptId, attemptAnswers.questionId],
+        set: { secondsSpent: sql`${attemptAnswers.secondsSpent} + ${seconds}` },
+      });
+  await recordSignals(
+    db,
+    attempt,
+    signals.map((s) => ({ ...s, questionId })),
+  );
 }
 
 export async function finishAttempt(db: Database, user: SessionUser, id: string) {
@@ -315,7 +335,7 @@ export async function finishAttempt(db: Database, user: SessionUser, id: string)
  * even if it was judged later (AC-MOCK-3.3); an MCQ counts when exactly the right options
  * were chosen (PRD 6.3).
  */
-async function marking(db: Db, attempt: Attempt) {
+export async function marking(db: Db, attempt: Attempt) {
   const end = attempt.finishedAt ?? attempt.deadlineAt!;
   const rows = await db
     .select({ aq: attemptQuestions, q: questions })

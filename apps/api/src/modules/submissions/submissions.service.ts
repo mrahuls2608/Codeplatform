@@ -33,7 +33,20 @@ export const priorities = { CONTEST: 0, HIRING: 0, MOCK: 1, PRACTICE: 2, REFEREN
 
 const PAGE = 25;
 
+/** A hiring Submit tells the candidate nothing about correctness (HIRE-6). */
+const hidden = (row: Row) => row.purpose === 'HIRING' && row.mode === 'SUBMIT';
+
 export function toSummary(row: Row): Summary {
+  if (hidden(row)) {
+    return {
+      ...toSummary({ ...row, purpose: 'MOCK' }),
+      verdict: null,
+      testsPassed: 0,
+      testsTotal: 0,
+      timeMs: null,
+      memoryKb: null,
+    };
+  }
   return {
     id: row.id,
     questionId: row.questionId,
@@ -111,7 +124,7 @@ export async function createSubmission(
   const [question] = await db.select().from(questions).where(eq(questions.id, body.questionId));
   if (question?.type !== 'CODING') throw new AppError('NOT_FOUND', "This question doesn't exist.");
 
-  let purpose: 'PRACTICE' | 'REFERENCE' | 'MOCK' | 'CONTEST';
+  let purpose: 'PRACTICE' | 'REFERENCE' | 'MOCK' | 'CONTEST' | 'HIRING';
   if (body.attemptId !== null) {
     const [own] = await db
       .select({ kind: attempts.kind })
@@ -124,7 +137,8 @@ export async function createSubmission(
     } else {
       // Inside a test: only its own questions, and only before it ends (AC-MOCK-3.2).
       const attempt = await openAttempt(db, user.id, body.attemptId);
-      if (attempt.kind !== 'MOCK') throw new AppError('NOT_FOUND', "This attempt doesn't exist.");
+      if (attempt.kind === 'CONTEST')
+        throw new AppError('NOT_FOUND', "This attempt doesn't exist.");
       const inTest = await db.$count(
         attemptQuestions,
         and(
@@ -133,7 +147,7 @@ export async function createSubmission(
         ),
       );
       if (inTest === 0) throw new AppError('NOT_FOUND', 'This question is not in the test.');
-      purpose = 'MOCK';
+      purpose = attempt.kind === 'HIRING' ? 'HIRING' : 'MOCK';
     }
   } else if (body.reference) {
     if (!(await canEdit(db, user, question)))
@@ -257,8 +271,8 @@ export async function findSubmission(db: Database, userId: string, id: string): 
   return {
     ...toSummary(row),
     code: row.code,
-    compileOutput: row.compileOutput,
-    tests: results.map((t) =>
+    compileOutput: hidden(row) ? null : row.compileOutput,
+    tests: (hidden(row) ? [] : results).map((t) =>
       t.isSample
         ? {
             position: t.position,

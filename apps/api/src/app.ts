@@ -14,6 +14,7 @@ import { accountRoutes } from './modules/account/index.js';
 import { eventRoutes, weeklyRoutes } from './modules/events/index.js';
 import { ratingRoutes } from './modules/ratings/index.js';
 import { ChatHub, chatRoutes } from './modules/chat/index.js';
+import { hiringRoutes } from './modules/hiring/index.js';
 import { contestRoutes } from './modules/contests/index.js';
 import { workspaceRoutes } from './modules/workspaces/index.js';
 import { adminRoutes } from './modules/admin/index.js';
@@ -136,6 +137,7 @@ export function createApp({
   api.use(ratingRoutes({ db: database.db }));
   api.use(chatRoutes({ db: database.db, hub: chatHub }));
   api.use(workspaceRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
+  api.use(hiringRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);

@@ -91,3 +91,16 @@ export const transferOutcomeEmail = (i: { to: string; account: string; approved:
         ]
       : [`The transfer of ${i.account} was stopped. The owner keeps the account.`],
   );
+
+/** ACC-3: an owner invites someone to the company team. */
+export const memberInviteEmail = (i: { to: string; account: string; role: string; url: string }) =>
+  message(
+    i.to,
+    `Join ${i.account} on CodePlatform`,
+    `You're invited to ${i.account}`,
+    [
+      `The owner of ${i.account} invited you to its team as a ${i.role}.`,
+      'Sign in with this email address, then accept. The link expires in 7 days.',
+    ],
+    { label: 'Accept invite', url: i.url },
+  );
