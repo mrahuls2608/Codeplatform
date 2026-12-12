@@ -12,13 +12,22 @@ import { errorCode, silentLogger, useTestDatabase } from '../support/test-app.js
 describe('rate limits in PostgreSQL', () => {
   const database = useTestDatabase();
 
-  function appWithLimit(limit: number, keyOf?: (req: express.Request) => string) {
+  /**
+   * Windows are aligned to the clock, so requests can straddle a boundary and
+   * land in two windows. An hour-long window makes that rare enough for tests
+   * that count; the Retry-After test keeps a minute.
+   */
+  function appWithLimit(
+    limit: number,
+    keyOf?: (req: express.Request) => string,
+    windowSeconds = 3600,
+  ) {
     const app = express();
     app.use(pinoHttp({ logger: silentLogger, genReqId: requestId }));
     const name = `test-${randomUUID()}`;
     app.get(
       '/limited',
-      rateLimit(database.db, { name, limit, windowSeconds: 60, ...(keyOf && { keyOf }) }),
+      rateLimit(database.db, { name, limit, windowSeconds, ...(keyOf && { keyOf }) }),
       (_req, res) => {
         res.json({ ok: true });
       },
@@ -28,7 +37,7 @@ describe('rate limits in PostgreSQL', () => {
   }
 
   test('allows requests up to the limit, then refuses with TOO_MANY_REQUESTS', async () => {
-    const app = appWithLimit(3);
+    const app = appWithLimit(3, undefined, 60);
     for (let i = 0; i < 3; i++) await request(app).get('/limited').expect(200);
 
     const refused = await request(app).get('/limited').expect(429);
