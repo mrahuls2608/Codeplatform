@@ -355,6 +355,25 @@ describe('submissions and the judge queue', () => {
     await emptyQueue();
   });
 
+  test('a judge that dies mid-job loses nothing: the lease runs out and the job is claimed again (NFR-4)', async () => {
+    const { cookie } = await signUp();
+    const q = await makeQuestion((await signUp()).id);
+    const sent = (await submit(cookie, { questionId: q.id }).expect(201)).body as { id: string };
+    const job = claimedJobSchema.parse((await judge().post('/claim').expect(200)).body);
+    // No heartbeat, no result: the judge restarted. Until the lease ends, nobody else takes it.
+    await judge().post('/claim').expect(204);
+    await db()
+      .update(judgeJobs)
+      .set({ leaseExpiresAt: sql`now() - interval '1 second'` })
+      .where(eq(judgeJobs.submissionId, sent.id));
+    const again = claimedJobSchema.parse((await judge().post('/claim').expect(200)).body);
+    expect(again).toMatchObject({ submissionId: sent.id, attempt: 2 });
+    expect(again.leaseToken).not.toBe(job.leaseToken);
+    const [row] = await db().select().from(submissions).where(eq(submissions.id, sent.id));
+    expect(row?.verdict).toBeNull();
+    await emptyQueue();
+  });
+
   test('a released job waits before its retry, then gets a new lease', async () => {
     const { cookie } = await signUp();
     const q = await makeQuestion((await signUp()).id);

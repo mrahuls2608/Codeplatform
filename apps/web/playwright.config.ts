@@ -29,6 +29,13 @@ export default defineConfig({
         }),
       },
     },
+    // Nightly (ALL_BROWSERS=1): Firefox and Safari's engine as well (NFR-7).
+    ...(process.env.ALL_BROWSERS
+      ? [
+          { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+          { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+        ]
+      : []),
   ],
   webServer: [
     {

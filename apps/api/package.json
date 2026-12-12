@@ -28,7 +28,8 @@
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
     "admin:set-role": "tsx --env-file=.env src/scripts/set-role.ts",
     "judge:add": "tsx --env-file=.env src/scripts/add-judge.ts",
-    "openapi": "tsx src/scripts/write-openapi.ts"
+    "openapi": "tsx src/scripts/write-openapi.ts",
+    "test:load": "vitest run --config vitest.load.config.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.1.0",

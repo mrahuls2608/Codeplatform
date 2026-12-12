@@ -1,0 +1,65 @@
+name: Nightly
+
+# Slower checks that don't block a merge (docs/testing.md, section 8):
+# load tests against real PostgreSQL, and the browser tests in Firefox and WebKit.
+on:
+  schedule:
+    - cron: '17 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: Load tests (NFR-1, NFR-3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: 500 people, 10 questions, 100 readers
+        run: pnpm test:load
+
+  browsers:
+    name: Browser tests (Firefox and WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:3101
+      - name: Install browsers
+        run: pnpm exec playwright install --with-deps firefox webkit
+      - name: Browser tests
+        run: pnpm test:e2e --project firefox --project webkit
+        env:
+          ALL_BROWSERS: '1'
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-nightly
+          path: apps/web/playwright-report
+          retention-days: 7

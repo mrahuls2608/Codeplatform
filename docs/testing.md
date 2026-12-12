@@ -109,6 +109,16 @@ Most browser tests run against a small fake API (`apps/web/tests/support/fake-ap
 
 Run them on a copy of production, never during an event.
 
+**Automated part.** `pnpm test:load` in `apps/api` (`tests/load/nfr.test.ts`) runs the contest-start, leaderboard and submit tests against a real HTTP server and PostgreSQL, every night in the **Nightly** workflow. `LOAD_PEOPLE` and `LOAD_READERS` change the size. First results on a CI-sized machine:
+
+| Test | Requests | p95 | Budget |
+| --- | --- | --- | --- |
+| Contest start, 500 people | 500 | 218 ms | 1 s |
+| Leaderboard, 500 people × 10 questions, 100 readers | 500 | 255 ms | 500 ms (NFR-3) |
+| Accepting a Submit, 30 people | 150 | 82 ms | 300 ms (NFR-1) |
+
+The first run found the leaderboard at 1.47 s: every reader recomputed the standings. They are now computed once per change and shared. NFR-2 (time to verdict) and the largest-event test need the real judge server, and NFR-4 (judge restart) is an API test: a job whose lease runs out is claimed again with nothing lost.
+
 ## 7. Accessibility checks by hand
 
 - Complete flows 1, 2 and 5 with only a keyboard, including leaving the code editor.
@@ -122,7 +132,7 @@ Run them on a copy of production, never during an event.
 pull request: per changed app: install → check → unit + API → build → browser (Chromium) → judge, if changed
               web, and API source changes: full-stack test (web + real API + PostgreSQL + Mailpit)
 main:         same → build images → deploy to staging → smoke test
-nightly:      all browsers → full judge set → dependency and image scans
+nightly:      load tests → Firefox and WebKit browser tests (.github/workflows/nightly.yml)
 release:      manual approval → deploy → smoke test
 ```
 

@@ -330,6 +330,62 @@ export async function eventStandings(db: Db, event: EventRow, now = new Date()) 
 }
 
 /**
+ * Standings computed once per change, shared by every reader (NFR-3). Readers
+ * poll the leaderboard together, so without this each one re-read every Submit
+ * of the event. The key is a cheap count and latest time of the event's
+ * Submits, so a new Submit or verdict is seen on the very next read.
+ */
+const standingsCache = new Map<
+  string,
+  { key: string; standings: Promise<Awaited<ReturnType<typeof eventStandings>>> }
+>();
+const STANDINGS_CACHE_SIZE = 200;
+
+async function cachedStandings(db: Db, event: EventRow, now: Date) {
+  const [stamp] = await db
+    .select({
+      submits: count(),
+      latest: sql<
+        string | null
+      >`max(greatest(${submissions.receivedAt}, ${submissions.judgedAt}))::text`,
+    })
+    .from(submissions)
+    .innerJoin(attempts, eq(attempts.id, submissions.attemptId))
+    .where(
+      and(
+        eq(attempts.eventId, event.id),
+        eq(submissions.purpose, 'CONTEST'),
+        eq(submissions.mode, 'SUBMIT'),
+      ),
+    );
+  const key = [
+    stamp?.submits ?? 0,
+    stamp?.latest ?? '',
+    event.scoring,
+    event.startsAt.toISOString(),
+  ].join('|');
+  let hit = standingsCache.get(event.id);
+  if (hit?.key !== key) {
+    hit = { key, standings: eventStandings(db, event, now) };
+    // A failed read must not stay cached.
+    hit.standings.catch(() => standingsCache.delete(event.id));
+    standingsCache.delete(event.id);
+    standingsCache.set(event.id, hit);
+    if (standingsCache.size > STANDINGS_CACHE_SIZE)
+      standingsCache.delete(standingsCache.keys().next().value!);
+  }
+  const standings = await hit.standings;
+  // Final or provisional depends on the clock and the end time, so it's never cached.
+  return {
+    ...standings,
+    state:
+      now >= event.endsAt && standings.pending === 0
+        ? ('FINAL' as const)
+        : ('PROVISIONAL' as const),
+  };
+}
+
+/**
  * The public standings (CON-10), from the start. Provisional while the contest
  * runs or any Submit waits for a verdict; Final after that.
  */
@@ -345,7 +401,7 @@ export async function leaderboard(
   if (now < event.startsAt) {
     throw new AppError('EVENT_NOT_STARTED', 'The leaderboard opens when the contest starts.');
   }
-  const { rows, ...rest } = await eventStandings(db, event, now);
+  const { rows, ...rest } = await cachedStandings(db, event, now);
   const strip = ({ userId: _id, ...row }: (typeof rows)[number]) => row;
   const mine = user ? rows.find((r) => r.userId === user.id) : undefined;
   return {
