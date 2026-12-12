@@ -50,7 +50,7 @@ function SignInLinks() {
   const here = search ? `${pathname}?${search}` : pathname;
 
   return (
-    <nav aria-label="Account" className="flex items-center gap-2">
+    <nav aria-label="Account" className="flex flex-wrap items-center gap-2">
       <Link
         href={authHref('/signin', here)}
         className={cn(linkButton, 'border-transparent text-accent hover:bg-sunken')}

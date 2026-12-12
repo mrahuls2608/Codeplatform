@@ -126,6 +126,8 @@ The first run found the leaderboard at 1.47 s: every reader recomputed the stand
 - Zoom to 200% and 400%.
 - Check both themes, reduced motion and forced colors.
 
+Automated already: axe (WCAG 2.2 AA) on every page in both themes, keyboard paths in the component tests, no sideways scrolling at 320 px wide (400% zoom) and axe with forced colours (`apps/web/tests/e2e/reflow.spec.ts`). The screen reader runs above stay manual.
+
 ## 8. Continuous integration
 
 ```text

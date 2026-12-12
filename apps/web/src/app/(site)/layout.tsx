@@ -27,8 +27,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         Skip to content
       </a>
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-page items-center justify-between px-4 md:px-6">
-          <nav aria-label="Main" className="flex items-center gap-6">
+        <div className="mx-auto flex min-h-14 max-w-page flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 md:px-6">
+          <nav aria-label="Main" className="flex flex-wrap items-center gap-x-6 gap-y-1">
             <Link href="/" className="text-heading font-semibold text-text no-underline">
               CodePlatform
             </Link>
@@ -57,7 +57,6 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
               Mock tests
             </Link>
           </nav>
-          {/* Rankings arrive with their page. */}
           <Suspense>
             <AccountArea
               username={me?.user.username ?? null}
