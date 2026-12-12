@@ -8,6 +8,14 @@ export function newPerson() {
   return { username: `u${tag}`, email: `u${tag}@example.com` };
 }
 
+/**
+ * Waits until React has hydrated the page (src/ui/ready-mark.tsx). Sign-up and
+ * sign-in end with a full page load, and keys pressed before hydration do nothing.
+ */
+export async function ready(page: Page) {
+  await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+}
+
 /** Fills and sends the sign-up form, the way a person does. */
 export async function signUp(page: Page, person = newPerson(), path = '/signup') {
   await page.goto(path);
@@ -16,6 +24,7 @@ export async function signUp(page: Page, person = newPerson(), path = '/signup')
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('button', { name: `Account: ${person.username}` })).toBeVisible();
+  await ready(page);
   return person;
 }
 
