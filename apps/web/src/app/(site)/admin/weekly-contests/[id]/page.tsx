@@ -8,6 +8,7 @@ import { EventEditor } from '@/features/events/event-editor';
 import { eventStatusLabel, eventStatusTone } from '@/features/events/labels';
 import { ResultsSection } from '@/features/events/results-section';
 import { ApplyRatings } from '@/features/ratings/apply-ratings';
+import { PublishQuestions } from '@/features/ratings/publish-questions';
 import { ApiError } from '@/lib/api-client';
 import { Badge } from '@/ui/badge';
 
@@ -63,14 +64,24 @@ export default async function WeeklyContestPage({
         started={started}
         results={
           results && (
-            <ResultsSection results={results}>
-              <ApplyRatings
-                id={id}
-                ended={ended}
-                final={results.state === 'FINAL'}
-                applied={event.ratingsAppliedAt !== null}
-              />
-            </ResultsSection>
+            <>
+              <ResultsSection results={results}>
+                <ApplyRatings
+                  id={id}
+                  ended={ended}
+                  final={results.state === 'FINAL'}
+                  applied={event.ratingsAppliedAt !== null}
+                />
+              </ResultsSection>
+              {ended && (
+                <section aria-labelledby="publish-questions" className="flex flex-col gap-3">
+                  <h2 id="publish-questions" className="text-heading font-semibold">
+                    Questions for everyone
+                  </h2>
+                  <PublishQuestions id={id} />
+                </section>
+              )}
+            </>
           )
         }
       />

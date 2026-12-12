@@ -124,6 +124,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** a 30-person practice contest runs from registration to final results, and the load test passes.
 
+✅ Phase 5 is built (5.1–5.8). Contest and company accounts, ownership transfer, drafts with the publishing checklist and free allowance, registration and countdown, both scoring formats with a live leaderboard, extending, cancelling and CSV results, weekly contests with ratings, stars, rankings and publishing their questions afterwards, and proposing an account's question once its events end. Still open: the 30-person practice contest and the load test, which need the servers.
+
 ### Phase 6: Chat
 
 | Task | Size | Covers |
