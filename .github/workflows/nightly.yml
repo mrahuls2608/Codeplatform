@@ -63,3 +63,29 @@ jobs:
           name: playwright-report-nightly
           path: apps/web/playwright-report
           retention-days: 7
+
+  images:
+    name: Image scan (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web, judge]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        working-directory: apps/${{ matrix.app }}
+        run: docker build -f deploy/Dockerfile -t codeplatform-${{ matrix.app }}:scan .
+      - name: No known critical problems
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.77.0 image --quiet --scanners vuln \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            codeplatform-${{ matrix.app }}:scan
+      - name: High problems, for the record
+        if: always()
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.77.0 image --quiet --scanners vuln \
+            --severity HIGH --ignore-unfixed codeplatform-${{ matrix.app }}:scan

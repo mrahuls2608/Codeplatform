@@ -157,11 +157,11 @@ College labs share one IP, so limits for signed-in users are per user.
 - [ ] Sandbox tests in [testing.md](testing.md#4-judge-tests) pass on the production judge
 - [ ] Judge server can't reach the database or the internet
 - [ ] Judge endpoints aren't reachable from outside
-- [ ] Permission tests cover every endpoint and role
-- [ ] Response check finds no hidden data or MCQ answers
-- [ ] Secrets are only in server settings, and secret scanning is on
-- [ ] Dependency and image scans have no known critical problems
-- [ ] Payment tests pass with forged, repeated and wrong-amount webhooks
+- [x] Permission tests cover every endpoint and role (`apps/api/tests/api/permissions.test.ts` fails if a route is missing)
+- [x] Response check finds no hidden data or MCQ answers (submissions, contests, mock and hiring tests; the database also refuses hidden test output)
+- [ ] Secrets are only in server settings, and secret scanning is on (code: done, nothing in the repository; **you**: turn on secret scanning under the repository's Settings → Code security)
+- [x] Dependency and image scans have no known critical problems (`pnpm audit` on every change; Trivy on all three images nightly)
+- [x] Payment tests pass with forged, repeated and wrong-amount webhooks (`apps/api/tests/api/billing.test.ts`)
 - [ ] A backup has been restored
 - [ ] Someone other than the author has tried to break the judge
-- [ ] Privacy policy and terms are published
+- [ ] Privacy policy and terms are published (drafts at `/privacy`, `/terms` and `/refunds`; need a professional review, OPEN-7)

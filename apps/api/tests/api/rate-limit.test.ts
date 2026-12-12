@@ -38,6 +38,13 @@ describe('rate limits in PostgreSQL', () => {
 
   test('allows requests up to the limit, then refuses with TOO_MANY_REQUESTS', async () => {
     const app = appWithLimit(3, undefined, 60);
+    // Start with time to spare in this minute's window, or the requests can
+    // straddle two windows and all be allowed.
+    const { rows } = await database.pool.query<{ left: string }>(
+      'SELECT 60 - extract(epoch FROM now())::numeric % 60 AS left',
+    );
+    const left = Number(rows[0]!.left);
+    if (left < 5) await new Promise((r) => setTimeout(r, left * 1000 + 200));
     for (let i = 0; i < 3; i++) await request(app).get('/limited').expect(200);
 
     const refused = await request(app).get('/limited').expect(429);

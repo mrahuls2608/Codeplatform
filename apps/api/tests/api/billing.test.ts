@@ -17,6 +17,7 @@ import {
   auditLog,
   events,
   orders,
+  paymentWebhooks,
   submissions,
   userEmails,
   users,
@@ -261,6 +262,47 @@ describe('payments (BILL-2 to BILL-5)', () => {
     // Only the owner pays or reads payments.
     const outsider = await person();
     await call('get', `/workspaces/${wid}/orders`, outsider.cookie).expect(404);
+  });
+
+  test('webhooks with the wrong amount, or sent twice, change nothing more', async () => {
+    await setPrices((await admin()).cookie);
+    const { owner, wid } = await account();
+    const e = await readyDraft(wid, owner);
+    const result = checkoutSchema.parse((await order(wid, e.id, owner.cookie).expect(201)).body);
+    const providerOrderId = result.checkout!.providerOrderId;
+    const payment = razorpay.pay(providerOrderId);
+    const entity = (amount: number) => ({
+      payment: {
+        entity: { id: payment.id, order_id: providerOrderId, amount, status: 'captured' },
+      },
+    });
+
+    // Paid less than the order: acknowledged so Razorpay stops retrying, but nothing applies.
+    await sendWebhook('payment.captured', entity(100)).expect(200);
+    expect((await eventRow(e.id)).status).toBe('DRAFT');
+
+    // The same event, delivered twice, is handled once.
+    const { body, signature } = razorpay.webhook('payment.captured', entity(49_900));
+    const deliver = () =>
+      request(app)
+        .post('/api/v1/webhooks/razorpay')
+        .set('Content-Type', 'application/json')
+        .set('X-Razorpay-Signature', signature)
+        .set('X-Razorpay-Event-Id', 'evt_same_event')
+        .send(body)
+        .expect(200);
+    await deliver();
+    await deliver();
+    expect((await eventRow(e.id)).status).toBe('PUBLISHED');
+    const receipts = orderListSchema.parse(
+      (await call('get', `/workspaces/${wid}/orders`, owner.cookie).expect(200)).body,
+    );
+    expect(receipts.orders).toHaveLength(1);
+    const [row] = await db
+      .select()
+      .from(paymentWebhooks)
+      .where(eq(paymentWebhooks.providerEventId, 'evt_same_event'));
+    expect(row).toBeDefined();
   });
 
   test('a missed webhook: polling asks Razorpay, and a free event covers the base fee', async () => {
