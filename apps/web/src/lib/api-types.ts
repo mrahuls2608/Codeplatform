@@ -5256,6 +5256,319 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{wid}/events/{id}/extend': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Move the end later (never earlier), before or during the event */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ExtendEvent'];
+        };
+      };
+      responses: {
+        /** @description Extended */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description VALIDATION_FAILED: not later, or past the format’s limit */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_LOCKED: not published; EVENT_ENDED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel before the start (contests) or before any candidate begins; frees a free event */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Cancelled */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_LOCKED: not published, or already started */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}/results': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every contestant’s standing, from the start */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Results */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['EventResults'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_NOT_STARTED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}/results.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The same results as a CSV file */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description CSV, one row per contestant */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/csv': string;
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_NOT_STARTED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/contests': {
     parameters: {
       query?: never;
@@ -6670,6 +6983,39 @@ export interface components {
       totalPaise: number;
       payable: boolean;
     };
+    ExtendEvent: {
+      /** Format: date-time */
+      endsAt: string;
+    };
+    EventResults: {
+      /** @enum {string} */
+      state: 'PROVISIONAL' | 'FINAL';
+      pending: number;
+      /** @enum {string} */
+      scoring: 'POINTS' | 'PENALTY';
+      questions: {
+        position: number;
+        title: string;
+        points: number;
+      }[];
+      items: components['schemas']['LeaderboardRow'][];
+      total: number;
+    };
+    LeaderboardRow: {
+      rank: number;
+      username: string;
+      solved: number;
+      points: number | null;
+      penalty: number | null;
+      lastSolvedSeconds: number | null;
+      questions: components['schemas']['LeaderboardCell'][];
+    };
+    LeaderboardCell: {
+      position: number;
+      solvedSeconds: number | null;
+      wrongAttempts: number;
+      pending: boolean;
+    };
     ContestList: {
       contests: components['schemas']['ContestSummary'][];
     };
@@ -6771,21 +7117,6 @@ export interface components {
       me: components['schemas']['LeaderboardRow'] | null;
       total: number;
       nextCursor: string | null;
-    };
-    LeaderboardRow: {
-      rank: number;
-      username: string;
-      solved: number;
-      points: number | null;
-      penalty: number | null;
-      lastSolvedSeconds: number | null;
-      questions: components['schemas']['LeaderboardCell'][];
-    };
-    LeaderboardCell: {
-      position: number;
-      solvedSeconds: number | null;
-      wrongAttempts: number;
-      pending: boolean;
     };
   };
   responses: never;

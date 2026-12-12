@@ -130,3 +130,7 @@ export const workspaceParamsSchema = z.object({ wid: z.uuid() });
 
 export type ManagedEvent = z.infer<typeof managedEventSchema>;
 export type Quote = z.infer<typeof quoteSchema>;
+
+export const extendEventBodySchema = z
+  .strictObject({ endsAt: z.iso.datetime({ offset: true, error: 'Choose a date and time.' }) })
+  .meta({ id: 'ExtendEvent' });

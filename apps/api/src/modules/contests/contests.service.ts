@@ -265,22 +265,8 @@ export async function contestQuestion(
 
 const LEADERBOARD_PAGE = 100;
 
-/**
- * The public standings (CON-10), from the start. Provisional while the contest
- * runs or any Submit waits for a verdict; Final after that.
- */
-export async function leaderboard(
-  db: Database,
-  user: SessionUser | null,
-  slug: string,
-  cursor: number,
-  now = new Date(),
-): Promise<Leaderboard> {
-  const event = await bySlug(db, slug);
-  if (event.status === 'CANCELLED') throw notFound();
-  if (now < event.startsAt) {
-    throw new AppError('EVENT_NOT_STARTED', 'The leaderboard opens when the contest starts.');
-  }
+/** Everyone's standing in one event, with usernames, plus the question list. */
+export async function eventStandings(db: Db, event: EventRow, now = new Date()) {
   const scoring = event.scoring ?? 'POINTS';
   const [list, submits] = await Promise.all([
     db
@@ -334,22 +320,39 @@ export async function leaderboard(
             .where(inArray(users.id, ids))
         ).map((u) => [u.id, u.username]),
   );
-  const named = items.map(({ userId, ...rest }) => ({
-    ...rest,
-    username: names.get(userId) ?? 'deleted',
-    userId,
-  }));
-  const strip = ({ userId: _id, ...row }: (typeof named)[number]) => row;
-  const page = named.slice(cursor, cursor + LEADERBOARD_PAGE);
-  const mine = user ? named.find((r) => r.userId === user.id) : undefined;
   return {
-    state: now >= event.endsAt && pending === 0 ? 'FINAL' : 'PROVISIONAL',
-    pending,
     scoring,
+    pending,
+    state: now >= event.endsAt && pending === 0 ? ('FINAL' as const) : ('PROVISIONAL' as const),
     questions: list.map((q) => ({ ...q, points: scoring === 'PENALTY' ? 1 : q.points })),
-    items: page.map(strip),
+    rows: items.map((i) => ({ ...i, username: names.get(i.userId) ?? 'deleted' })),
+  };
+}
+
+/**
+ * The public standings (CON-10), from the start. Provisional while the contest
+ * runs or any Submit waits for a verdict; Final after that.
+ */
+export async function leaderboard(
+  db: Database,
+  user: SessionUser | null,
+  slug: string,
+  cursor: number,
+  now = new Date(),
+): Promise<Leaderboard> {
+  const event = await bySlug(db, slug);
+  if (event.status === 'CANCELLED') throw notFound();
+  if (now < event.startsAt) {
+    throw new AppError('EVENT_NOT_STARTED', 'The leaderboard opens when the contest starts.');
+  }
+  const { rows, ...rest } = await eventStandings(db, event, now);
+  const strip = ({ userId: _id, ...row }: (typeof rows)[number]) => row;
+  const mine = user ? rows.find((r) => r.userId === user.id) : undefined;
+  return {
+    ...rest,
+    items: rows.slice(cursor, cursor + LEADERBOARD_PAGE).map(strip),
     me: mine ? strip(mine) : null,
-    total: named.length,
-    nextCursor: cursor + LEADERBOARD_PAGE < named.length ? String(cursor + LEADERBOARD_PAGE) : null,
+    total: rows.length,
+    nextCursor: cursor + LEADERBOARD_PAGE < rows.length ? String(cursor + LEADERBOARD_PAGE) : null,
   };
 }

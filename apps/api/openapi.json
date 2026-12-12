@@ -3737,6 +3737,153 @@
           "payable"
         ]
       },
+      "ExtendEvent": {
+        "type": "object",
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "endsAt"
+        ],
+        "additionalProperties": false
+      },
+      "EventResults": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "PROVISIONAL",
+              "FINAL"
+            ]
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "scoring": {
+            "type": "string",
+            "enum": [
+              "POINTS",
+              "PENALTY"
+            ]
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "points": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "position",
+                "title",
+                "points"
+              ]
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardRow"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "pending",
+          "scoring",
+          "questions",
+          "items",
+          "total"
+        ]
+      },
+      "LeaderboardRow": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "solved": {
+            "type": "integer"
+          },
+          "points": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "penalty": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lastSolvedSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardCell"
+            }
+          }
+        },
+        "required": [
+          "rank",
+          "username",
+          "solved",
+          "points",
+          "penalty",
+          "lastSolvedSeconds",
+          "questions"
+        ]
+      },
+      "LeaderboardCell": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer"
+          },
+          "solvedSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "wrongAttempts": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "solvedSeconds",
+          "wrongAttempts",
+          "pending"
+        ]
+      },
       "ContestList": {
         "type": "object",
         "properties": {
@@ -4158,79 +4305,6 @@
           "me",
           "total",
           "nextCursor"
-        ]
-      },
-      "LeaderboardRow": {
-        "type": "object",
-        "properties": {
-          "rank": {
-            "type": "integer"
-          },
-          "username": {
-            "type": "string"
-          },
-          "solved": {
-            "type": "integer"
-          },
-          "points": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "penalty": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "lastSolvedSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "questions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaderboardCell"
-            }
-          }
-        },
-        "required": [
-          "rank",
-          "username",
-          "solved",
-          "points",
-          "penalty",
-          "lastSolvedSeconds",
-          "questions"
-        ]
-      },
-      "LeaderboardCell": {
-        "type": "object",
-        "properties": {
-          "position": {
-            "type": "integer"
-          },
-          "solvedSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "wrongAttempts": {
-            "type": "integer"
-          },
-          "pending": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "position",
-          "solvedSeconds",
-          "wrongAttempts",
-          "pending"
         ]
       }
     },
@@ -9755,6 +9829,365 @@
           },
           "409": {
             "description": "NOT_READY_TO_PUBLISH (lists every failed check); EVENT_LOCKED; PAID_EVENTS_OFF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{wid}/events/{id}/extend": {
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Move the end later (never earlier), before or during the event",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "wid",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Extended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: not later, or past the format’s limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: viewers cannot change anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND, also for another account's event (AC-CON-1.1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_LOCKED: not published; EVENT_ENDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{wid}/events/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Cancel before the start (contests) or before any candidate begins; frees a free event",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "wid",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: viewers cannot change anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND, also for another account's event (AC-CON-1.1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_LOCKED: not published, or already started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{wid}/events/{id}/results": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Every contestant’s standing, from the start",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "wid",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventResults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: viewers cannot change anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND, also for another account's event (AC-CON-1.1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_NOT_STARTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{wid}/events/{id}/results.csv": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "The same results as a CSV file",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "wid",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV, one row per contestant",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ALLOWED: viewers cannot change anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND, also for another account's event (AC-CON-1.1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_NOT_STARTED",
             "content": {
               "application/json": {
                 "schema": {

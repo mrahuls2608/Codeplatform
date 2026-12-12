@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createEventBodySchema,
   eventQuestionsBodySchema,
+  extendEventBodySchema,
   updateEventBodySchema,
   workspaceEventParamsSchema,
   workspaceParamsSchema,
@@ -11,8 +12,12 @@ import { AppError } from '../../http/errors.js';
 import { validate } from '../../http/validate.js';
 import { currentUser, requireUser } from '../auth/index.js';
 import {
+  cancelEvent,
   createEvent,
   deleteEvent,
+  eventResults,
+  eventResultsCsv,
+  extendEvent,
   getEvent,
   getQuote,
   listEvents,
@@ -79,6 +84,31 @@ export function eventRoutes({ db }: { db: Database }): Router {
   router.post(`${base}/:id/publish`, requireUser, async (req, res) => {
     const { wid, id } = ids(req);
     res.json(await publishEvent(db, currentUser(req), wid, id));
+  });
+
+  router.post(`${base}/:id/extend`, requireUser, async (req, res) => {
+    const { wid, id } = ids(req);
+    const { body } = validate(req, { body: extendEventBodySchema });
+    res.json(await extendEvent(db, currentUser(req), wid, id, new Date(body.endsAt)));
+  });
+
+  router.post(`${base}/:id/cancel`, requireUser, async (req, res) => {
+    const { wid, id } = ids(req);
+    res.json(await cancelEvent(db, currentUser(req), wid, id));
+  });
+
+  router.get(`${base}/:id/results`, requireUser, async (req, res) => {
+    const { wid, id } = ids(req);
+    res.json(await eventResults(db, currentUser(req), wid, id));
+  });
+
+  router.get(`${base}/:id/results.csv`, requireUser, async (req, res) => {
+    const { wid, id } = ids(req);
+    const csv = await eventResultsCsv(db, currentUser(req), wid, id);
+    res
+      .type('text/csv; charset=utf-8')
+      .attachment(`results-${id.slice(0, 8)}.csv`)
+      .send(csv);
   });
 
   return router;

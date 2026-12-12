@@ -133,3 +133,8 @@ export const leaderboardQuerySchema = z.object({
 });
 
 export type Leaderboard = z.infer<typeof leaderboardSchema>;
+
+/** Everyone's standing, for the account that runs the contest (CON-11). */
+export const eventResultsSchema = leaderboardSchema
+  .omit({ me: true, nextCursor: true })
+  .meta({ id: 'EventResults' });

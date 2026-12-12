@@ -9,10 +9,12 @@ import {
   contestListSchema,
   contestQuestionListSchema,
   contestQuestionSchema,
+  eventResultsSchema,
   leaderboardSchema,
   registrationSchema,
 } from '../../src/contracts/contests.js';
 import { managedEventSchema } from '../../src/contracts/events.js';
+import { workspaces } from '../../src/db/schema/index.js';
 import { workspaceSchema } from '../../src/contracts/workspaces.js';
 import { events, submissions, userEmails, users } from '../../src/db/schema/index.js';
 import { errorCode, testOrigin, useTestApp } from '../support/test-app.js';
@@ -443,6 +445,127 @@ describe('registration, places and opening (CON-7, CON-8, BILL-3)', () => {
         [b.username, 1, 15],
         [a.username, 1, 23],
       ]);
+    });
+  });
+  describe('extend, cancel and results (CON-5, CON-6, CON-11)', () => {
+    const wsCall = (method: 'get' | 'post', ws: string, id: string, what: string, cookie: string) =>
+      call(method, `/workspaces/${ws}/events/${id}/${what}`, cookie);
+
+    test('the end can only move later, and not past seven days', async () => {
+      const { owner, ws, id } = await published();
+      const current = managedEventSchema.parse(
+        (await call('get', `/workspaces/${ws.id}/events/${id}`, owner.cookie).expect(200)).body,
+      );
+      const earlier = new Date(Date.parse(current.endsAt) - 60_000).toISOString();
+      const res = await wsCall('post', ws.id, id, 'extend', owner.cookie)
+        .send({ endsAt: earlier })
+        .expect(400);
+      expect(errorCode(res)).toBe('VALIDATION_FAILED');
+      const later = new Date(Date.parse(current.endsAt) + hour).toISOString();
+      const extended = managedEventSchema.parse(
+        (
+          await wsCall('post', ws.id, id, 'extend', owner.cookie)
+            .send({ endsAt: later })
+            .expect(200)
+        ).body,
+      );
+      expect(extended.endsAt).toBe(later);
+      const tooFar = new Date(Date.parse(current.startsAt) + 8 * 24 * hour).toISOString();
+      await wsCall('post', ws.id, id, 'extend', owner.cookie).send({ endsAt: tooFar }).expect(400);
+
+      // Still allowed while running (CON-5).
+      await startNow(id);
+      await wsCall('post', ws.id, id, 'extend', owner.cookie)
+        .send({ endsAt: new Date(Date.now() + 3 * hour).toISOString() })
+        .expect(200);
+    });
+
+    test('cancelling before the start releases places and gives the free event back', async () => {
+      const { owner, ws, id, slug } = await published();
+      const before = await call('get', `/workspaces/${ws.id}`, owner.cookie).expect(200);
+      expect((before.body as { freeEventsLeft: number }).freeEventsLeft).toBe(2);
+      const p = await person(`c@u${randomUUID().slice(0, 6)}.in`);
+      await call('post', `/contests/${slug}/registration`, p.cookie).expect(200);
+
+      const cancelled = managedEventSchema.parse(
+        (await wsCall('post', ws.id, id, 'cancel', owner.cookie).expect(200)).body,
+      );
+      expect(cancelled).toMatchObject({ status: 'CANCELLED', usedFreeEvent: false, registered: 0 });
+      const [w] = await db.select().from(workspaces).where(eq(workspaces.id, ws.id));
+      expect(w!.freeEventsUsed).toBe(0);
+      expect((await detail(slug)).cancelled).toBe(true);
+      expect(
+        errorCode(await call('post', `/contests/${slug}/registration`, p.cookie).expect(409)),
+      ).toBe('EVENT_ENDED');
+      expect(errorCode(await wsCall('post', ws.id, id, 'cancel', owner.cookie).expect(409))).toBe(
+        'EVENT_LOCKED',
+      );
+    });
+
+    test('a started contest can’t be cancelled', async () => {
+      const { owner, ws, id } = await published();
+      await startNow(id);
+      expect(errorCode(await wsCall('post', ws.id, id, 'cancel', owner.cookie).expect(409))).toBe(
+        'EVENT_LOCKED',
+      );
+    });
+
+    test('results and CSV list every contestant, safe to open in a spreadsheet', async () => {
+      const { owner, ws, id, slug } = await published();
+      const p = await person(`r@u${randomUUID().slice(0, 6)}.in`);
+      const reg = registrationSchema.parse(
+        (await call('post', `/contests/${slug}/registration`, p.cookie).expect(200)).body,
+      );
+      expect(errorCode(await wsCall('get', ws.id, id, 'results', owner.cookie).expect(409))).toBe(
+        'EVENT_NOT_STARTED',
+      );
+      await startNow(id, 10 * 60_000);
+      const q = contestQuestionSchema.parse(
+        (await call('get', `/contests/${slug}/questions/1`, p.cookie).expect(200)).body,
+      );
+      const made = (
+        await call('post', '/submissions', p.cookie)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            questionId: q.questionId,
+            attemptId: reg.attemptId,
+            mode: 'SUBMIT',
+            language: 'PYTHON',
+            code: 'x = 1\n',
+          })
+          .expect(201)
+      ).body as { id: string };
+      const start = (await db.select().from(events).where(eq(events.id, id)))[0]!.startsAt;
+      await db
+        .update(submissions)
+        .set({
+          status: 'DONE',
+          verdict: 'ACCEPTED',
+          receivedAt: new Date(start.getTime() + 125_000),
+        })
+        .where(eq(submissions.id, made.id));
+
+      const results = eventResultsSchema.parse(
+        (await wsCall('get', ws.id, id, 'results', owner.cookie).expect(200)).body,
+      );
+      expect(results.total).toBe(1);
+      const [u] = await db
+        .select({ username: users.username })
+        .from(users)
+        .where(eq(users.id, p.id));
+      expect(results.items[0]).toMatchObject({ rank: 1, username: u!.username, points: 100 });
+
+      const csv = await wsCall('get', ws.id, id, 'results.csv', owner.cookie).expect(200);
+      expect(csv.headers['content-type']).toContain('text/csv');
+      expect(csv.headers['content-disposition']).toContain('attachment');
+      expect(csv.text.split('\r\n')).toEqual([
+        'rank,username,points,time_seconds,q1_solved_seconds,q1_wrong',
+        `1,${u!.username},100,125,125,0`,
+        '',
+      ]);
+
+      // Outsiders and contestants can't read them.
+      await wsCall('get', ws.id, id, 'results', p.cookie).expect(404);
     });
   });
 });

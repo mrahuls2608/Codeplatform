@@ -75,6 +75,7 @@ import {
   createEventBodySchema,
   eventQuestionsBodySchema,
   managedEventListSchema,
+  extendEventBodySchema,
   managedEventSchema,
   quoteSchema,
   updateEventBodySchema,
@@ -85,6 +86,7 @@ import {
   contestQuerySchema,
   contestQuestionListSchema,
   contestQuestionSchema,
+  eventResultsSchema,
   leaderboardQuerySchema,
   leaderboardSchema,
   registrationSchema,
@@ -1242,6 +1244,64 @@ export function buildOpenApiDocument() {
       402: error('PAYMENT_REQUIRED: get the quote and pay'),
       ...eventErrors,
       409: error('NOT_READY_TO_PUBLISH (lists every failed check); EVENT_LOCKED; PAID_EVENTS_OFF'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events/{id}/extend',
+    tags: ['Events'],
+    summary: 'Move the end later (never earlier), before or during the event',
+    security: signedIn,
+    request: { params: eventParams, body: { content: json(extendEventBodySchema) } },
+    responses: {
+      200: { description: 'Extended', content: json(managedEventSchema) },
+      400: error('VALIDATION_FAILED: not later, or past the format’s limit'),
+      ...eventErrors,
+      409: error('EVENT_LOCKED: not published; EVENT_ENDED'),
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events/{id}/cancel',
+    tags: ['Events'],
+    summary:
+      'Cancel before the start (contests) or before any candidate begins; frees a free event',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: { description: 'Cancelled', content: json(managedEventSchema) },
+      ...eventErrors,
+      409: error('EVENT_LOCKED: not published, or already started'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/results',
+    tags: ['Events'],
+    summary: 'Every contestant’s standing, from the start',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: { description: 'Results', content: json(eventResultsSchema) },
+      ...eventErrors,
+      409: error('EVENT_NOT_STARTED'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/events/{id}/results.csv',
+    tags: ['Events'],
+    summary: 'The same results as a CSV file',
+    security: signedIn,
+    request: { params: eventParams },
+    responses: {
+      200: {
+        description: 'CSV, one row per contestant',
+        content: { 'text/csv': { schema: z.string() } },
+      },
+      ...eventErrors,
+      409: error('EVENT_NOT_STARTED'),
     },
   });
 

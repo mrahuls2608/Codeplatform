@@ -15,6 +15,7 @@ import {
 import { AppError } from '../../http/errors.js';
 import type { SessionUser } from '../auth/index.js';
 import { missingParts } from '../authoring/authoring.service.js';
+import { eventStandings } from '../contests/contests.service.js';
 import { roleIn } from '../workspaces/workspaces.service.js';
 
 type Db = Database | Transaction;
@@ -483,4 +484,144 @@ export async function publishEvent(
       .returning();
     return toManaged(tx, row!);
   });
+}
+
+/**
+ * Moves the end later, never earlier (CON-5), within the format's limits. Works
+ * before and during the event, not after it has ended.
+ */
+export async function extendEvent(
+  db: Database,
+  user: SessionUser,
+  workspaceId: string,
+  id: string,
+  endsAt: Date,
+  now = new Date(),
+) {
+  await access(db, user, workspaceId, true);
+  return withTransaction(db, async (tx) => {
+    const event = await loadEvent(tx, workspaceId, id, true);
+    if (event.status !== 'PUBLISHED') {
+      throw new AppError('EVENT_LOCKED', 'Only a published event can be extended.');
+    }
+    if (now >= event.endsAt) throw new AppError('EVENT_ENDED', 'This event has already ended.');
+    if (endsAt <= event.endsAt) throw invalid({ endsAt: 'Choose a time after the current end.' });
+    const hiring = event.kind === 'HIRING';
+    const minutes = minutesBetween(event.startsAt, endsAt);
+    if (!hiring && minutes > EVENT_LIMITS.contestMaxMinutes) {
+      throw invalid({ endsAt: 'A contest can last at most 7 days.' });
+    }
+    if (hiring && minutes > EVENT_LIMITS.hiringMaxOpenDays * 24 * 60) {
+      throw invalid({ endsAt: 'A hiring test can stay open at most 30 days.' });
+    }
+    const [row] = await tx.update(events).set({ endsAt }).where(eq(events.id, id)).returning();
+    return toManaged(tx, row!);
+  });
+}
+
+/**
+ * Cancels a published contest before it starts, or a hiring test before any
+ * candidate begins (CON-6). Registrations are released and a free event is
+ * given back. Paid events are refunded with payments (BILL-6).
+ */
+export async function cancelEvent(
+  db: Database,
+  user: SessionUser,
+  workspaceId: string,
+  id: string,
+  now = new Date(),
+) {
+  await access(db, user, workspaceId, true);
+  return withTransaction(db, async (tx) => {
+    const event = await loadEvent(tx, workspaceId, id, true);
+    if (event.status !== 'PUBLISHED') {
+      throw new AppError('EVENT_LOCKED', 'Only a published event can be cancelled.');
+    }
+    if (event.kind === 'HIRING') {
+      const begun = await tx.$count(
+        attempts,
+        and(eq(attempts.eventId, id), sql`${attempts.startedAt} IS NOT NULL`),
+      );
+      if (begun > 0) {
+        throw new AppError(
+          'EVENT_LOCKED',
+          'A candidate has already begun, so it can’t be cancelled.',
+        );
+      }
+    } else if (now >= event.startsAt) {
+      throw new AppError('EVENT_LOCKED', 'A contest can’t be cancelled once it has started.');
+    }
+    await tx.delete(attempts).where(eq(attempts.eventId, id));
+    if (event.usedFreeEvent && event.workspaceId) {
+      await tx
+        .update(workspaces)
+        .set({ freeEventsUsed: sql`greatest(${workspaces.freeEventsUsed} - 1, 0)` })
+        .where(eq(workspaces.id, event.workspaceId));
+    }
+    const [row] = await tx
+      .update(events)
+      .set({ status: 'CANCELLED', usedFreeEvent: false })
+      .where(eq(events.id, id))
+      .returning();
+    return toManaged(tx, row!);
+  });
+}
+
+/** A contest's standings for the account running it (CON-11): everyone, any time after start. */
+export async function eventResults(
+  db: Database,
+  user: SessionUser,
+  workspaceId: string,
+  id: string,
+  now = new Date(),
+) {
+  await access(db, user, workspaceId, false);
+  const event = await loadEvent(db, workspaceId, id);
+  if (event.kind === 'HIRING' || event.status !== 'PUBLISHED') {
+    throw new AppError('NOT_FOUND', 'Results are for published contests.');
+  }
+  if (now < event.startsAt) {
+    throw new AppError('EVENT_NOT_STARTED', 'Results appear once the contest starts.');
+  }
+  const { rows, ...rest } = await eventStandings(db, event, now);
+  return { ...rest, items: rows.map(({ userId: _id, ...row }) => row), total: rows.length };
+}
+
+/** A spreadsheet cell: quoted, and safe from formula injection in Excel and Sheets. */
+export function csvCell(value: string | number | null): string {
+  if (value === null) return '';
+  let text = String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) || text !== String(value) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+export async function eventResultsCsv(
+  db: Database,
+  user: SessionUser,
+  workspaceId: string,
+  id: string,
+) {
+  const results = await eventResults(db, user, workspaceId, id);
+  const penalty = results.scoring === 'PENALTY';
+  const header = [
+    'rank',
+    'username',
+    penalty ? 'solved' : 'points',
+    penalty ? 'penalty_minutes' : 'time_seconds',
+    ...results.questions.flatMap((q) => [`q${q.position}_solved_seconds`, `q${q.position}_wrong`]),
+  ];
+  const lines = results.items.map((r) => {
+    const cells = new Map(r.questions.map((c) => [c.position, c]));
+    return [
+      r.rank,
+      r.username,
+      penalty ? r.solved : r.points,
+      penalty ? r.penalty : r.lastSolvedSeconds,
+      ...results.questions.flatMap((q) => [
+        cells.get(q.position)?.solvedSeconds ?? null,
+        cells.get(q.position)?.wrongAttempts ?? 0,
+      ]),
+    ];
+  });
+  return [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
