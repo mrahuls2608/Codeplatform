@@ -973,6 +973,47 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
   const me = sessionUser(req);
   const q = url.searchParams;
 
+  const history = /^\/api\/v1\/users\/([^/]+)\/ratings$/.exec(path);
+  if (req.method === 'GET' && history) {
+    const user = [...users.values()].find(
+      (u) => u.username.toLowerCase() === decodeURIComponent(history[1]!).toLowerCase(),
+    );
+    if (!user || user.bannedAt)
+      return (fail(res, 404, 'NOT_FOUND', "This person doesn't exist."), true);
+    const rating = ratingOf(user.username);
+    const higher = [...fakeRatings.keys()].filter((u) => (ratingOf(u) ?? 0) > (rating ?? 0));
+    return (
+      send(res, 200, {
+        rating,
+        stars: rating === null ? null : starsOf(rating),
+        rank: rating === null ? null : higher.length + 1,
+        history: fakeRatings.get(user.username) ?? [],
+      }),
+      true
+    );
+  }
+  if (req.method === 'GET' && path === '/api/v1/rankings') {
+    const page = Math.max(1, Number(q.get('page') ?? '1') || 1);
+    const rated = [...fakeRatings.keys()]
+      .map((username) => ({ username, rating: ratingOf(username)! }))
+      .sort((a, b) => b.rating - a.rating || a.username.localeCompare(b.username));
+    const items = rated.map((r) => ({
+      rank: rated.filter((o) => o.rating > r.rating).length + 1,
+      username: r.username,
+      rating: r.rating,
+      stars: starsOf(r.rating),
+      contests: fakeRatings.get(r.username)!.length,
+    }));
+    return (
+      send(res, 200, {
+        items: items.slice((page - 1) * 50, page * 50),
+        total: items.length,
+        page,
+        pageSize: 50,
+      }),
+      true
+    );
+  }
   const person = /^\/api\/v1\/users\/([^/]+)$/.exec(path);
   if (req.method === 'GET' && person && person[1] !== 'me') {
     const user = [...users.values()].find(
@@ -987,8 +1028,8 @@ async function questionRoute(req: IncomingMessage, res: ServerResponse): Promise
     return (
       send(res, 200, {
         username: user.username,
-        rating: null,
-        ratedContests: 0,
+        rating: ratingOf(user.username),
+        ratedContests: fakeRatings.get(user.username)?.length ?? 0,
         createdAt: user.createdAt,
         solved: { total: solved.length, easy: by('EASY'), medium: by('MEDIUM'), hard: by('HARD') },
         streak: { current: solved.length > 0 ? 1 : 0, best: solved.length > 0 ? 1 : 0 },
@@ -1474,6 +1515,35 @@ type FakeEvent = {
 };
 const accountQuestions: FakeAccountQuestion[] = [];
 const fakeEvents: FakeEvent[] = [];
+/** Weekly contests, kept as events of an account only admins reach (RANK-1). */
+const weeklyWorkspace: FakeWorkspace = {
+  id: 'weekly',
+  type: 'CONTEST',
+  name: 'Weekly',
+  website: null,
+  domain: null,
+  domainException: false,
+  status: 'ACTIVE',
+  owner: {} as User,
+  ownerEmail: '',
+  createdAt: new Date(0).toISOString(),
+};
+const isWeekly = (e: FakeEvent) => e.workspace === weeklyWorkspace;
+/** When ratings were applied, per weekly event id (RANK-2). */
+const ratingsApplied = new Map<string, string>();
+type RatingStep = {
+  slug: string;
+  title: string;
+  endsAt: string;
+  rank: number;
+  before: number;
+  after: number;
+};
+/** Rating history per username, oldest first. */
+const fakeRatings = new Map<string, RatingStep[]>();
+const ratingOf = (username: string) => fakeRatings.get(username)?.at(-1)?.after ?? null;
+const starsOf = (r: number) =>
+  1 + [1300, 1450, 1600, 1800, 2000, 2250].filter((floor) => r >= floor).length;
 /** userId of everyone registered, per event (CON-7). */
 const registrations = new Map<string, Map<string, string>>();
 type SeededRow = {
@@ -1523,8 +1593,12 @@ function checklistOf(e: FakeEvent) {
 function toManagedEvent(e: FakeEvent) {
   return {
     id: e.id,
-    kind: e.workspace.type === 'COMPANY' ? ('HIRING' as const) : ('CLUB' as const),
-    workspaceId: e.workspace.id,
+    kind: isWeekly(e)
+      ? ('WEEKLY' as const)
+      : e.workspace.type === 'COMPANY'
+        ? ('HIRING' as const)
+        : ('CLUB' as const),
+    workspaceId: isWeekly(e) ? null : e.workspace.id,
     slug: e.id.slice(0, 8),
     title: e.title,
     description: e.description,
@@ -1533,7 +1607,7 @@ function toManagedEvent(e: FakeEvent) {
     startsAt: e.startsAt,
     endsAt: e.endsAt,
     durationMinutes: e.durationMinutes,
-    maxPeople: e.maxPeople,
+    maxPeople: isWeekly(e) ? null : e.maxPeople,
     usedFreeEvent: e.usedFreeEvent,
     registered: registeredIn(e).size,
     questions: e.questions.map((x, i) => {
@@ -1548,6 +1622,7 @@ function toManagedEvent(e: FakeEvent) {
       };
     }),
     checklist: checklistOf(e),
+    ratingsAppliedAt: ratingsApplied.get(e.id) ?? null,
     createdAt: e.createdAt,
   };
 }
@@ -1583,9 +1658,10 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     accountQuestions.push(q);
     return (send(res, 200, { id: q.id }), true);
   }
-  if (path === '/api/v1/authoring/questions' && url.searchParams.has('workspaceId')) {
+  if (req.method === 'GET' && path === '/api/v1/authoring/questions') {
     if (!sessionUser(req)) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
-    const wid = url.searchParams.get('workspaceId');
+    // Without an account, admins see platform questions (weekly contests use them).
+    const wid = url.searchParams.get('workspaceId') ?? 'platform';
     const list = accountQuestions
       .filter((q) => q.workspaceId === wid)
       .map((q) => ({
@@ -1623,15 +1699,15 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     const summary = (e: FakeEvent) => ({
       slug: e.id.slice(0, 8),
       title: e.title,
-      kind: 'CLUB' as const,
-      host: e.workspace.name,
+      kind: isWeekly(e) ? ('WEEKLY' as const) : ('CLUB' as const),
+      host: isWeekly(e) ? null : e.workspace.name,
       scoring: e.scoring ?? 'POINTS',
       startsAt: e.startsAt,
       endsAt: e.endsAt,
       phase: phaseOf(e),
       questionCount: e.questions.length,
       registered: registeredIn(e).size,
-      placesLeft: Math.max(0, e.maxPeople - registeredIn(e).size),
+      placesLeft: isWeekly(e) ? null : Math.max(0, e.maxPeople - registeredIn(e).size),
       cancelled: false,
     });
     const listed = fakeEvents.filter(
@@ -1759,14 +1835,69 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
       return (send(res, 200, { questions }), true);
     }
   }
+  if (req.method === 'POST' && path === '/__fake/weekly') {
+    // A published weekly contest that ended an hour ago, with final results.
+    const body = await readBody(req);
+    const e: FakeEvent = {
+      id: randomUUID(),
+      workspace: weeklyWorkspace,
+      title: str(body.title),
+      description: '',
+      status: 'PUBLISHED',
+      scoring: 'PENALTY',
+      startsAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() - 3_600_000).toISOString(),
+      durationMinutes: null,
+      maxPeople: 0,
+      usedFreeEvent: false,
+      questions: [],
+      createdAt: new Date().toISOString(),
+    };
+    fakeEvents.unshift(e);
+    seededBoards.set(e.id.slice(0, 8), body.rows as SeededRow[]);
+    return (send(res, 201, { id: e.id }), true);
+  }
+  const weeklyPath = /^\/api\/v1\/admin\/weekly-contests(\/.*)?$/.exec(path);
+  if (weeklyPath) {
+    const admin = sessionUser(req);
+    if (!admin) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    if (admin.role !== 'ADMIN')
+      return (fail(res, 403, 'NOT_ALLOWED', "You don't have access to this."), true);
+    const apply = /^\/([^/]+)\/apply-ratings$/.exec(weeklyPath[1] ?? '');
+    if (req.method === 'POST' && apply) {
+      const e = fakeEvents.find((x) => x.id === apply[1] && isWeekly(x));
+      if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such contest.'), true);
+      if (ratingsApplied.has(e.id))
+        return (fail(res, 409, 'ALREADY_DECIDED', 'Ratings are already applied.'), true);
+      const rows = seededBoards.get(e.id.slice(0, 8)) ?? [];
+      // Scoring is tested in the API; here the top half gains and the rest loses.
+      rows.forEach((r, i) => {
+        const before = ratingOf(r.username) ?? 1200;
+        const steps = fakeRatings.get(r.username) ?? [];
+        steps.push({
+          slug: e.id.slice(0, 8),
+          title: e.title,
+          endsAt: e.endsAt,
+          rank: r.rank ?? i + 1,
+          before,
+          after: before + ((rows.length - 1) / 2 - i) * 60,
+        });
+        fakeRatings.set(r.username, steps);
+      });
+      ratingsApplied.set(e.id, new Date().toISOString());
+      return (send(res, 200, { participants: rows.length }), true);
+    }
+  }
   const m =
     /^\/api\/v1\/workspaces\/([^/]+)\/events(?:\/([^/]+))?(?:\/(questions|quote|publish|extend|cancel|results|results\.csv))?$/.exec(
-      path,
+      weeklyPath ? `/api/v1/workspaces/weekly/events${weeklyPath[1] ?? ''}` : path,
     );
   if (!m) return false;
   const me = sessionUser(req);
   if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
-  const w = workspaces.find((x) => x.id === m[1] && x.owner === me);
+  const w = weeklyPath
+    ? weeklyWorkspace
+    : workspaces.find((x) => x.id === m[1] && x.owner === me && m[1] !== 'weekly');
   if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
   if (!m[2]) {
     if (req.method === 'GET')
@@ -1798,7 +1929,7 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
       title: str(body.title).trim(),
       description: '',
       status: 'DRAFT',
-      scoring: hiring ? null : 'POINTS',
+      scoring: hiring ? null : w === weeklyWorkspace ? 'PENALTY' : 'POINTS',
       startsAt: str(body.startsAt),
       endsAt: str(body.endsAt),
       durationMinutes: hiring ? 60 : null,
@@ -1833,7 +1964,7 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     }
     return (
       send(res, 200, {
-        state: 'PROVISIONAL',
+        state: Date.now() >= Date.parse(e.endsAt) ? 'FINAL' : 'PROVISIONAL',
         pending: 0,
         scoring: e.scoring ?? 'POINTS',
         questions: e.questions.map((x, i) => ({
@@ -1889,7 +2020,7 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     if (typeof body.startsAt === 'string') e.startsAt = body.startsAt;
     if (typeof body.endsAt === 'string') e.endsAt = body.endsAt;
     if (typeof body.durationMinutes === 'number') e.durationMinutes = body.durationMinutes;
-    if (typeof body.maxPeople === 'number') e.maxPeople = body.maxPeople;
+    if (typeof body.maxPeople === 'number' && !isWeekly(e)) e.maxPeople = body.maxPeople;
     if (e.scoring === 'PENALTY') e.questions.forEach((q) => (q.points = 1));
     return (send(res, 200, toManagedEvent(e)), true);
   }
@@ -1920,10 +2051,12 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
         true
       );
     const quote = quoteOf(e);
-    if (!quote.usesFreeEvent)
+    if (!isWeekly(e) && !quote.usesFreeEvent)
       return (fail(res, 402, 'PAYMENT_REQUIRED', 'This contest needs payment first.'), true);
-    w.freeEventsUsed = (w.freeEventsUsed ?? 0) + 1;
-    e.usedFreeEvent = true;
+    if (!isWeekly(e)) {
+      w.freeEventsUsed = (w.freeEventsUsed ?? 0) + 1;
+      e.usedFreeEvent = true;
+    }
     e.status = 'PUBLISHED';
     return (send(res, 200, toManagedEvent(e)), true);
   }

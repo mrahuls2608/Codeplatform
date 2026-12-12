@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { AuthoredSummary } from '@/features/authoring/labels';
-import { ApiError, createApiClient } from '@/lib/api-client';
+import { ApiError } from '@/lib/api-client';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
 import { Notice } from '@/ui/notice';
@@ -11,10 +11,10 @@ import { TextArea } from '@/ui/text-area';
 import { TextInput } from '@/ui/text-input';
 import { useToast } from '@/ui/toast';
 import { formatPaise, kindNoun, type ManagedEvent, type Quote } from './labels';
+import { eventApi } from './event-api';
 import { PublishedPanel } from './published-panel';
 import { fromLocalInput, toLocalInput } from './time';
 
-const api = createApiClient();
 type Errors = Record<string, string>;
 
 function messageOf(e: unknown) {
@@ -36,6 +36,7 @@ function DetailsForm({
   onSaved: (e: ManagedEvent) => void;
 }) {
   const hiring = event.kind === 'HIRING';
+  const weekly = event.kind === 'WEEKLY';
   const [title, setTitle] = useState(event.title);
   const [description, setDescription] = useState(event.description);
   const [scoring, setScoring] = useState(event.scoring ?? 'POINTS');
@@ -55,25 +56,21 @@ function DetailsForm({
     const local: Errors = {};
     if (!s) local.startsAt = 'Choose a date and time.';
     if (!end) local.endsAt = 'Choose a date and time.';
-    if (!/^\d+$/.test(maxPeople)) local.maxPeople = 'Use a whole number.';
+    if (!weekly && !/^\d+$/.test(maxPeople)) local.maxPeople = 'Use a whole number.';
     if (hiring && !/^\d+$/.test(duration)) local.durationMinutes = 'Use a whole number.';
     setErrors(local);
     setProblem(null);
     if (Object.keys(local).length > 0 || !s || !end) return;
     setBusy(true);
     try {
-      const saved = await api.patch(
-        '/api/v1/workspaces/{wid}/events/{id}',
-        {
-          title,
-          description,
-          startsAt: s,
-          endsAt: end,
-          maxPeople: Number(maxPeople),
-          ...(hiring ? { durationMinutes: Number(duration) } : { scoring }),
-        },
-        { params: { wid: workspaceId, id: event.id } },
-      );
+      const saved = await eventApi(workspaceId).update(event.id, {
+        title,
+        description,
+        startsAt: s,
+        endsAt: end,
+        ...(!weekly && { maxPeople: Number(maxPeople) }),
+        ...(hiring ? { durationMinutes: Number(duration) } : { scoring }),
+      });
       onSaved(saved);
       toast({ title: 'Saved' });
     } catch (err) {
@@ -143,17 +140,19 @@ function DetailsForm({
               </select>
             </label>
           )}
-          <Field
-            label={hiring ? 'Candidates' : 'Places'}
-            hint="Up to 30 are included; more cost extra."
-            error={errors.maxPeople}
-          >
-            <TextInput
-              inputMode="numeric"
-              value={maxPeople}
-              onChange={(e) => setMaxPeople(e.target.value)}
-            />
-          </Field>
+          {!weekly && (
+            <Field
+              label={hiring ? 'Candidates' : 'Places'}
+              hint="Up to 30 are included; more cost extra."
+              error={errors.maxPeople}
+            >
+              <TextInput
+                inputMode="numeric"
+                value={maxPeople}
+                onChange={(e) => setMaxPeople(e.target.value)}
+              />
+            </Field>
+          )}
         </div>
       </fieldset>
       {problem && (
@@ -217,10 +216,9 @@ function QuestionPicker({
     setBusy(true);
     setProblem(null);
     try {
-      const saved = await api.put(
-        '/api/v1/workspaces/{wid}/events/{id}/questions',
+      const saved = await eventApi(workspaceId).setQuestions(
+        event.id,
         picks.map((p) => ({ questionId: p.questionId, points: penalty ? 1 : p.points })),
-        { params: { wid: workspaceId, id: event.id } },
       );
       onSaved(saved);
       toast({ title: 'Questions saved' });
@@ -373,9 +371,7 @@ function PublishPanel({
     setBusy(true);
     setProblem(null);
     try {
-      const done = await api.post('/api/v1/workspaces/{wid}/events/{id}/publish', undefined, {
-        params: { wid: workspaceId, id: event.id },
-      });
+      const done = await eventApi(workspaceId).publish(event.id);
       onPublished(done);
       toast({ title: `Published` });
     } catch (err) {
@@ -477,11 +473,7 @@ export function EventEditor({
     setEvent(next);
     if (next.status !== 'DRAFT' || !canEdit) return;
     try {
-      setQuote(
-        await api.get('/api/v1/workspaces/{wid}/events/{id}/quote', {
-          params: { wid: workspaceId, id: next.id },
-        }),
-      );
+      setQuote(await eventApi(workspaceId).quote(next.id));
     } catch {
       setQuote(null);
     }
@@ -490,10 +482,9 @@ export function EventEditor({
   async function remove() {
     if (!window.confirm(`Delete this draft ${kindNoun(event.kind)}? This can’t be undone.`)) return;
     try {
-      await api.delete('/api/v1/workspaces/{wid}/events/{id}', undefined, {
-        params: { wid: workspaceId, id: event.id },
-      });
-      router.push(`/w/${workspaceId}#events`);
+      const calls = eventApi(workspaceId);
+      await calls.remove(event.id);
+      router.push(calls.listHref);
     } catch (err) {
       setProblem(messageOf(err));
     }

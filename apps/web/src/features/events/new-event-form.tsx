@@ -6,6 +6,7 @@ import { ApiError, createApiClient } from '@/lib/api-client';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
 import { TextInput } from '@/ui/text-input';
+import { WEEKLY } from './event-api';
 import { eventHref } from './labels';
 import { fromLocalInput, toLocalInput } from './time';
 
@@ -53,11 +54,13 @@ export function NewEventForm({
     if (!s || !e) return;
     setBusy(true);
     try {
-      const created = await api.post(
-        '/api/v1/workspaces/{wid}/events',
-        { title, startsAt: s, endsAt: e },
-        { params: { wid: workspaceId } },
-      );
+      const body = { title, startsAt: s, endsAt: e };
+      const created =
+        workspaceId === WEEKLY
+          ? await api.post('/api/v1/admin/weekly-contests', body)
+          : await api.post('/api/v1/workspaces/{wid}/events', body, {
+              params: { wid: workspaceId },
+            });
       router.push(eventHref(workspaceId, created.id));
     } catch (err) {
       if (err instanceof ApiError) {

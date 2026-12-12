@@ -21,8 +21,11 @@ export const eventStatusTone = {
 export const kindNoun = (kind: ManagedEvent['kind']) =>
   kind === 'HIRING' ? 'hiring test' : 'contest';
 
+/** `workspaceId` is `'weekly'` for the weekly contests admins run. */
 export const eventHref = (workspaceId: string, eventId: string) =>
-  `/w/${workspaceId}/events/${eventId}`;
+  workspaceId === 'weekly'
+    ? `/admin/weekly-contests/${eventId}`
+    : `/w/${workspaceId}/events/${eventId}`;
 
 const rupees = new Intl.NumberFormat('en-IN', {
   style: 'currency',

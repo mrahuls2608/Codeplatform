@@ -4,9 +4,9 @@ import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/features/auth/current-user';
 import { authHref } from '@/features/auth/return-to';
 import { serverApi } from '@/features/auth/server-api';
-import { LeaderboardTable } from '@/features/contests/leaderboard-table';
 import { EventEditor } from '@/features/events/event-editor';
 import { eventStatusLabel, eventStatusTone } from '@/features/events/labels';
+import { ResultsSection } from '@/features/events/results-section';
 import { ApiError } from '@/lib/api-client';
 import { Badge } from '@/ui/badge';
 
@@ -74,29 +74,10 @@ export default async function EventPage({ params }: PageProps<'/w/[id]/events/[e
         started={started}
         results={
           results && (
-            <section aria-labelledby="results-title" className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="results-title" className="text-heading font-semibold">
-                  Results{' '}
-                  <span className="text-compact font-normal text-muted">
-                    {results.state === 'FINAL' ? 'Final' : 'Provisional'} · {results.total}{' '}
-                    {results.total === 1 ? 'person' : 'people'}
-                  </span>
-                </h2>
-                <a
-                  href={`/api/v1/workspaces/${id}/events/${eventId}/results.csv`}
-                  download
-                  className="text-compact font-medium"
-                >
-                  Download CSV
-                </a>
-              </div>
-              {results.total === 0 ? (
-                <p className="text-muted">No Submits yet.</p>
-              ) : (
-                <LeaderboardTable board={results} />
-              )}
-            </section>
+            <ResultsSection
+              results={results}
+              csvHref={`/api/v1/workspaces/${id}/events/${eventId}/results.csv`}
+            />
           )
         }
       />

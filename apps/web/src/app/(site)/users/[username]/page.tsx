@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { serverApi } from '@/features/auth/server-api';
+import { Stars } from '@/features/ratings/stars';
 import { ApiError } from '@/lib/api-client';
 
 type Props = PageProps<'/users/[username]'>;
 
 async function load(username: string) {
   try {
-    return await (
-      await serverApi()
-    ).get('/api/v1/users/{username}', {
-      params: { username },
-    });
+    const api = await serverApi();
+    return await Promise.all([
+      api.get('/api/v1/users/{username}', { params: { username } }),
+      api.get('/api/v1/users/{username}/ratings', { params: { username } }),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
@@ -26,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** A public profile: solved counts and streaks. Never email or code (AC-PROF-1.1). */
 export default async function ProfilePage({ params }: Props) {
   const { username } = await params;
-  const profile = await load(decodeURIComponent(username));
+  const [profile, ratings] = await load(decodeURIComponent(username));
   const joined = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
     new Date(profile.createdAt),
   );
@@ -34,7 +36,17 @@ export default async function ProfilePage({ params }: Props) {
     { label: 'Solved', value: profile.solved.total },
     { label: 'Current streak', value: dayCount(profile.streak.current) },
     { label: 'Best streak', value: dayCount(profile.streak.best) },
-    { label: 'Rating', value: profile.rating ?? 'Not rated yet' },
+    {
+      label: 'Rating',
+      value:
+        ratings.rating === null ? (
+          'Not rated yet'
+        ) : (
+          <span className="flex flex-wrap items-baseline gap-2">
+            {ratings.rating} <Stars count={ratings.stars!} />
+          </span>
+        ),
+    },
   ];
   const bars = [
     { label: 'Easy', value: profile.solved.easy, tone: 'bg-success' },
@@ -47,7 +59,10 @@ export default async function ProfilePage({ params }: Props) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold">{profile.username}</h1>
-        <p className="text-muted">Joined {joined}</p>
+        <p className="text-muted">
+          Joined {joined}
+          {ratings.rank !== null && <> · Rank {ratings.rank}</>}
+        </p>
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
@@ -79,6 +94,52 @@ export default async function ProfilePage({ params }: Props) {
           ))}
         </ul>
       </section>
+      {ratings.history.length > 0 && (
+        <section aria-labelledby="rating-history" className="flex flex-col gap-3">
+          <h2 id="rating-history" className="text-heading font-semibold">
+            Weekly contests
+          </h2>
+          <div className="overflow-x-auto rounded-panel border border-line">
+            <table className="w-full text-left text-compact">
+              <thead className="bg-sunken text-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2">
+                    Contest
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right">
+                    Place
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right">
+                    Change
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right">
+                    Rating
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {ratings.history.toReversed().map((h) => {
+                  const change = h.after - h.before;
+                  return (
+                    <tr key={h.slug} className="border-t border-line">
+                      <td className="px-3 py-2">
+                        <Link href={`/contests/${h.slug}`}>{h.title}</Link>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{h.rank}</td>
+                      <td
+                        className={`px-3 py-2 text-right tabular-nums ${change > 0 ? 'text-success' : change < 0 ? 'text-danger' : 'text-muted'}`}
+                      >
+                        {change > 0 ? `+${change}` : change < 0 ? `−${-change}` : '0'}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{h.after}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

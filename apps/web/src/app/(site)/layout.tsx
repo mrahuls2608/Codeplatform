@@ -37,6 +37,12 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
               Contests
             </Link>
             <Link
+              href="/rankings"
+              className="text-compact font-medium text-text no-underline hover:underline"
+            >
+              Rankings
+            </Link>
+            <Link
               href="/mock-tests"
               className="text-compact font-medium text-text no-underline hover:underline"
             >

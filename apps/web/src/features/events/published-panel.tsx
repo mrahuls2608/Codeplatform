@@ -2,16 +2,15 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ApiError, createApiClient } from '@/lib/api-client';
+import { ApiError } from '@/lib/api-client';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { Field } from '@/ui/field';
 import { TextInput } from '@/ui/text-input';
 import { useToast } from '@/ui/toast';
+import { eventApi } from './event-api';
 import { kindNoun, type ManagedEvent } from './labels';
 import { fromLocalInput, toLocalInput } from './time';
-
-const api = createApiClient();
 
 /**
  * After publishing: move the end later (CON-5) and cancel before the start
@@ -37,7 +36,6 @@ export function PublishedPanel({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const noun = kindNoun(event.kind);
-  const params = { wid: workspaceId, id: event.id };
 
   async function extend(e: React.FormEvent) {
     e.preventDefault();
@@ -46,9 +44,7 @@ export function PublishedPanel({
     setBusy(true);
     setError(null);
     try {
-      onChanged(
-        await api.post('/api/v1/workspaces/{wid}/events/{id}/extend', { endsAt: iso }, { params }),
-      );
+      onChanged(await eventApi(workspaceId).extend(event.id, iso));
       toast({ title: 'End time moved' });
       router.refresh();
     } catch (err) {
@@ -63,9 +59,7 @@ export function PublishedPanel({
   async function cancel() {
     setBusy(true);
     try {
-      onChanged(
-        await api.post('/api/v1/workspaces/{wid}/events/{id}/cancel', undefined, { params }),
-      );
+      onChanged(await eventApi(workspaceId).cancel(event.id));
       setConfirming(false);
       toast({ title: `${noun[0]!.toUpperCase()}${noun.slice(1)} cancelled` });
       router.refresh();
