@@ -131,8 +131,11 @@ test.describe('security', () => {
   test('HTTPS pages upgrade insecure requests; plain-HTTP test pages do not', async ({
     request,
   }) => {
+    // Straight to the web app, past the HTTPS test proxy the nightly WebKit run uses.
     const csp = async (headers: Record<string, string> = {}) =>
-      (await request.get('/', { headers })).headers()['content-security-policy'] ?? '';
+      (await request.get('http://127.0.0.1:3100/', { headers })).headers()[
+        'content-security-policy'
+      ] ?? '';
     expect(await csp({ 'X-Forwarded-Proto': 'https' })).toContain('upgrade-insecure-requests');
     expect(await csp()).not.toContain('upgrade-insecure-requests');
   });

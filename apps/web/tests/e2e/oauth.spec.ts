@@ -11,7 +11,8 @@ async function provider(
     {
       name: 'fake-oauth',
       value: encodeURIComponent(JSON.stringify(profile)),
-      url: 'http://127.0.0.1:3100',
+      // The site's own address: plain HTTP, or HTTPS in the nightly WebKit run.
+      url: test.info().project.use.baseURL ?? 'http://127.0.0.1:3100',
     },
   ]);
 }
