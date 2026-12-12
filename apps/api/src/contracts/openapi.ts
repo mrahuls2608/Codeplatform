@@ -90,6 +90,7 @@ import {
   contestQuerySchema,
   contestQuestionListSchema,
   appliedRatingsSchema,
+  publishedQuestionsSchema,
   contestQuestionSchema,
   eventResultsSchema,
   rankingsQuerySchema,
@@ -1541,6 +1542,18 @@ export function buildOpenApiDocument() {
     { status: 200, description: 'Applied', schema: appliedRatingsSchema },
     {},
     { 409: error('ALREADY_DECIDED; EVENT_NOT_STARTED') },
+  );
+  weekly(
+    'post',
+    '/{id}/publish-questions',
+    'After the end, publish its questions to the global list (RANK-4)',
+    {
+      status: 200,
+      description: 'What was published and what was skipped',
+      schema: publishedQuestionsSchema,
+    },
+    {},
+    { 403: error('NOT_ALLOWED') },
   );
 
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({

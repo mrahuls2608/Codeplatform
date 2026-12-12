@@ -89,6 +89,7 @@ const table: Record<string, Who> = {
   'POST /api/v1/admin/weekly-contests/:id/cancel': 'admin',
   'GET /api/v1/admin/weekly-contests/:id/results': 'admin',
   'POST /api/v1/admin/weekly-contests/:id/apply-ratings': 'admin',
+  'POST /api/v1/admin/weekly-contests/:id/publish-questions': 'admin',
   'POST /api/v1/workspaces/:id/transfer': 'user',
   'DELETE /api/v1/workspaces/:id/transfer': 'user',
   'POST /api/v1/transfers/confirm': 'public',

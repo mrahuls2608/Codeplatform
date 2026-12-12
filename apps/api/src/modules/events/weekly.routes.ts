@@ -11,6 +11,7 @@ import { AppError } from '../../http/errors.js';
 import { validate } from '../../http/validate.js';
 import { requireRole } from '../admin/roles.js';
 import { currentUser, requireUser } from '../auth/index.js';
+import { publishWeeklyQuestions } from '../authoring/authoring.service.js';
 import { applyRatings } from '../ratings/ratings.service.js';
 import {
   cancelEvent,
@@ -75,6 +76,9 @@ export function weeklyRoutes({ db }: { db: Database }): Router {
   });
   router.post(`${base}/:id/cancel`, async (req, res) => {
     res.json(await cancelEvent(db, currentUser(req), WEEKLY, idOf(req.params)));
+  });
+  router.post(`${base}/:id/publish-questions`, async (req, res) => {
+    res.json(await publishWeeklyQuestions(db, currentUser(req), idOf(req.params)));
   });
   router.get(`${base}/:id/results`, async (req, res) => {
     res.json(await eventResults(db, currentUser(req), WEEKLY, idOf(req.params)));

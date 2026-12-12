@@ -10,12 +10,15 @@ import {
   ratingHistorySchema,
 } from '../../src/contracts/contests.js';
 import { managedEventSchema } from '../../src/contracts/events.js';
+import { publishedQuestionsSchema } from '../../src/contracts/contests.js';
 import {
   attempts,
   eventQuestions,
   events,
   questions,
+  questions as questionsTable,
   submissions,
+  tests,
   users,
 } from '../../src/db/schema/index.js';
 import { replayRatings } from '../../src/modules/ratings/index.js';
@@ -288,5 +291,124 @@ describe('weekly contests, ratings and rankings (RANK-1 to RANK-3)', () => {
       host: null,
       placesLeft: null,
     });
+  });
+
+  test('AC-RANK-3.3: someone registered who never submits keeps no rating', async () => {
+    const { event, questionId, admin } = await finishedWeekly(2 * hour + 30 * 60_000);
+    const [a, b, idle] = [await person(), await person(), await person()];
+    await result(event, questionId, a, 3);
+    await result(event, questionId, b, 9);
+    await db.insert(attempts).values({ kind: 'CONTEST', userId: idle.id, eventId: event.id });
+    const applied = appliedRatingsSchema.parse(
+      (
+        await call('post', `/admin/weekly-contests/${event.id}/apply-ratings`, admin.cookie).expect(
+          200,
+        )
+      ).body,
+    );
+    expect(applied.participants).toBe(2);
+    expect(
+      ratingHistorySchema.parse(
+        (await call('get', `/users/${idle.username}/ratings`).expect(200)).body,
+      ).rating,
+    ).toBeNull();
+  });
+
+  /** Brings a weekly question up to the platform's rules, with an accepted reference. */
+  async function makeComplete(questionId: string, authorId: string) {
+    await db
+      .update(questionsTable)
+      .set({
+        statement: 'Return a, unchanged, for every input given.',
+        difficulty: 'EASY',
+        topics: ['math'],
+      })
+      .where(eq(questionsTable.id, questionId));
+    await db.insert(tests).values([
+      { questionId, position: 1, isSample: true, args: [1], expected: 1 },
+      { questionId, position: 2, isSample: false, args: [2], expected: 2 },
+      { questionId, position: 3, isSample: false, args: [3], expected: 3 },
+    ]);
+    const [q] = await db.select().from(questionsTable).where(eq(questionsTable.id, questionId));
+    await db.insert(submissions).values({
+      userId: authorId,
+      questionId,
+      purpose: 'REFERENCE',
+      mode: 'SUBMIT',
+      language: 'PYTHON',
+      code: 'def add(a):\n    return a\n',
+      idempotencyKey: randomUUID(),
+      status: 'DONE',
+      verdict: 'ACCEPTED',
+      testsTotal: 3,
+      testsPassed: 3,
+      revision: q!.revision,
+    });
+  }
+
+  test('AC-RANK-4.1: questions reach the global list only after the end', async () => {
+    const running = await finishedWeekly(-hour);
+    await makeComplete(running.questionId, running.admin.id);
+    const early = await call(
+      'post',
+      `/admin/weekly-contests/${running.event.id}/publish-questions`,
+      running.admin.cookie,
+    ).expect(403);
+    expect(errorCode(early)).toBe('NOT_ALLOWED');
+    // Nor one by one through the question tools.
+    const single = await call(
+      'post',
+      `/admin/questions/${running.questionId}/publish`,
+      running.admin.cookie,
+    )
+      .send({ reason: 'Too early' })
+      .expect(403);
+    expect(errorCode(single)).toBe('NOT_ALLOWED');
+
+    const ended = await finishedWeekly(hour);
+    await makeComplete(ended.questionId, ended.admin.id);
+    const done = publishedQuestionsSchema.parse(
+      (
+        await call(
+          'post',
+          `/admin/weekly-contests/${ended.event.id}/publish-questions`,
+          ended.admin.cookie,
+        ).expect(200)
+      ).body,
+    );
+    expect(done.published).toHaveLength(1);
+    const [q] = await db
+      .select()
+      .from(questionsTable)
+      .where(eq(questionsTable.id, ended.questionId));
+    expect(q).toMatchObject({ status: 'PUBLISHED' });
+    await call('get', `/questions/${q!.slug}`).expect(200);
+    const again = publishedQuestionsSchema.parse(
+      (
+        await call(
+          'post',
+          `/admin/weekly-contests/${ended.event.id}/publish-questions`,
+          ended.admin.cookie,
+        ).expect(200)
+      ).body,
+    );
+    expect(again).toEqual({
+      published: [],
+      skipped: [{ title: q!.title, reason: 'Already published' }],
+    });
+
+    // An incomplete question is reported, not published.
+    const bare = await finishedWeekly(hour);
+    const partial = publishedQuestionsSchema.parse(
+      (
+        await call(
+          'post',
+          `/admin/weekly-contests/${bare.event.id}/publish-questions`,
+          bare.admin.cookie,
+        ).expect(200)
+      ).body,
+    );
+    expect(partial.published).toEqual([]);
+    expect(partial.skipped[0]!.reason).toMatch(/^Still needed/);
   });
 });

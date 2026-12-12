@@ -184,3 +184,10 @@ export const ratingHistorySchema = z
 export const appliedRatingsSchema = z
   .object({ participants: z.int() })
   .meta({ id: 'AppliedRatings' });
+
+export const publishedQuestionsSchema = z
+  .object({
+    published: z.array(z.string()),
+    skipped: z.array(z.object({ title: z.string(), reason: z.string() })),
+  })
+  .meta({ id: 'PublishedWeeklyQuestions' });

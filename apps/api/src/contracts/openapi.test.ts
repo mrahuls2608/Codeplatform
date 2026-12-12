@@ -97,6 +97,7 @@ describe('OpenAPI document', () => {
       '/api/v1/admin/weekly-contests/{id}/cancel',
       '/api/v1/admin/weekly-contests/{id}/results',
       '/api/v1/admin/weekly-contests/{id}/apply-ratings',
+      '/api/v1/admin/weekly-contests/{id}/publish-questions',
     ]);
     expect(document.components?.schemas).toHaveProperty('Error.properties.error');
   });

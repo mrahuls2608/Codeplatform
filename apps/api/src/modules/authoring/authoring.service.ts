@@ -714,7 +714,29 @@ async function freeSlug(tx: Transaction, title: string) {
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
+/**
+ * A question in a published contest that hasn't ended stays hidden from the
+ * global list, so nobody can read it there mid-contest (AC-RANK-4.1).
+ */
+async function heldByEvent(tx: Transaction, questionId: string) {
+  const [row] = await tx
+    .select({ title: events.title })
+    .from(eventQuestions)
+    .innerJoin(events, eq(events.id, eventQuestions.eventId))
+    .where(
+      and(
+        eq(eventQuestions.questionId, questionId),
+        eq(events.status, 'PUBLISHED'),
+        sql`${events.endsAt} > now()`,
+      ),
+    )
+    .limit(1);
+  return row?.title ?? null;
+}
+
 async function publish(tx: Transaction, q: Question) {
+  const held = await heldByEvent(tx, q.id);
+  if (held) throw new AppError('NOT_ALLOWED', `It’s in “${held}”, which hasn’t ended yet.`);
   return (
     await tx
       .update(questions)
@@ -722,6 +744,55 @@ async function publish(tx: Transaction, q: Question) {
       .where(eq(questions.id, q.id))
       .returning()
   )[0]!;
+}
+
+/**
+ * RANK-4: after a weekly contest, an admin publishes its questions to the global
+ * list. Questions that already are, or that still miss platform parts, are
+ * reported back rather than failing the rest.
+ */
+export async function publishWeeklyQuestions(db: Database, admin: SessionUser, eventId: string) {
+  return db.transaction(async (tx) => {
+    const [event] = await tx
+      .select()
+      .from(events)
+      .where(and(eq(events.id, eventId), eq(events.kind, 'WEEKLY')))
+      .for('update');
+    if (event?.status !== 'PUBLISHED')
+      throw new AppError('NOT_FOUND', "This contest doesn't exist.");
+    if (event.endsAt.getTime() > Date.now())
+      throw new AppError('NOT_ALLOWED', 'Questions can be published once the contest has ended.');
+    const rows = await tx
+      .select({ q: questions })
+      .from(eventQuestions)
+      .innerJoin(questions, eq(questions.id, eventQuestions.questionId))
+      .where(eq(eventQuestions.eventId, event.id))
+      .orderBy(asc(eventQuestions.position));
+    const published: string[] = [];
+    const skipped: { title: string; reason: string }[] = [];
+    for (const { q } of rows) {
+      if (q.status === 'PUBLISHED') {
+        skipped.push({ title: q.title, reason: 'Already published' });
+        continue;
+      }
+      const missing = await missingParts(tx, q);
+      if (missing.length > 0) {
+        skipped.push({ title: q.title, reason: `Still needed: ${missing.join('; ')}` });
+        continue;
+      }
+      await publish(tx, q);
+      published.push(q.title);
+    }
+    await recordAudit(tx, {
+      actorId: admin.id,
+      action: 'weekly.publish-questions',
+      targetType: 'event',
+      targetId: event.id,
+      reason: null,
+      details: { published, skipped },
+    });
+    return { published, skipped };
+  });
 }
 
 export async function reviewQueue(db: Database, user: SessionUser) {
