@@ -7176,6 +7176,7 @@ export interface components {
       canEdit: boolean;
       /** Format: uuid */
       workspaceId: string | null;
+      canProposeCopy: boolean;
       missing: string[];
     };
     AuthoredTest: {

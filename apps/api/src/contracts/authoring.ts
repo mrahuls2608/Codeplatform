@@ -138,6 +138,8 @@ export const authoredQuestionSchema = authoredSummarySchema
     canEdit: z.boolean(),
     /** Set for a contest or company account's own question. */
     workspaceId: z.uuid().nullable(),
+    /** REQ-3: an account question whose events have all ended can be proposed as a copy. */
+    canProposeCopy: z.boolean(),
     /** What still stops it from being proposed or published; empty when ready. */
     missing: z.array(z.string()),
   })

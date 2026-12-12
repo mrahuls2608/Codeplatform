@@ -1279,6 +1279,9 @@
             ],
             "format": "uuid"
           },
+          "canProposeCopy": {
+            "type": "boolean"
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -1310,6 +1313,7 @@
           "referenceAccepted",
           "canEdit",
           "workspaceId",
+          "canProposeCopy",
           "missing"
         ]
       },

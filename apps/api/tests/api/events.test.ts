@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { describe, expect, test } from 'vitest';
 import { authoredQuestionSchema } from '../../src/contracts/authoring.js';
@@ -12,8 +12,12 @@ import {
 } from '../../src/contracts/events.js';
 import { workspaceSchema } from '../../src/contracts/workspaces.js';
 import {
+  auditLog,
+  events,
   prices,
+  questions,
   submissions,
+  tests,
   userEmails,
   workspaceMembers,
   workspaces,
@@ -351,5 +355,124 @@ describe('contest drafts, checks and the free allowance (CON-1–4, BILL-1)', ()
         await call('delete', `/workspaces/${ws.id}/events/${e.id}`, owner.cookie).expect(409),
       ),
     ).toBe('EVENT_LOCKED');
+  });
+
+  describe('REQ-3: proposing an account question after its event', () => {
+    const proposeOf = (id: string, cookie: string) =>
+      call('post', `/authoring/questions/${id}/propose`, cookie);
+
+    async function usedInPublished() {
+      const { owner, ws } = await account();
+      const e = await readyEvent(ws.id, owner);
+      await publish(ws.id, e.id, owner.cookie).expect(200);
+      const questionId = managedEventSchema.parse(
+        (await call('get', `/workspaces/${ws.id}/events/${e.id}`, owner.cookie).expect(200)).body,
+      ).questions[0]!.questionId;
+      return { owner, ws, e, questionId };
+    }
+
+    const endEvent = (id: string) =>
+      db
+        .update(events)
+        .set({ startsAt: new Date(Date.now() - 3 * hour), endsAt: new Date(Date.now() - hour) })
+        .where(eq(events.id, id));
+
+    test('AC-REQ-3.1: refused before the event ends, and for unused questions', async () => {
+      const { owner, ws, questionId } = await usedInPublished();
+      const before = authoredQuestionSchema.parse(
+        (await call('get', `/authoring/questions/${questionId}`, owner.cookie).expect(200)).body,
+      );
+      expect(before.canProposeCopy).toBe(false);
+      expect(errorCode(await proposeOf(questionId, owner.cookie).expect(403))).toBe('NOT_ALLOWED');
+      const unused = await readyQuestion(ws.id, owner);
+      expect(errorCode(await proposeOf(unused, owner.cookie).expect(403))).toBe('NOT_ALLOWED');
+      // Other people don't see it at all.
+      const stranger = await person(`s@e${randomUUID().slice(0, 8)}.in`);
+      await proposeOf(questionId, stranger.cookie).expect(404);
+    });
+
+    test('after the end, a copy goes to review; the account keeps its question', async () => {
+      const { owner, e, questionId } = await usedInPublished();
+      await endEvent(e.id);
+      // Bring the account question up to the platform's rules first.
+      await db
+        .update(questions)
+        .set({
+          statement: 'Return the sum of a and b. Both fit in 32 bits.',
+          difficulty: 'EASY',
+          topics: ['math'],
+        })
+        .where(eq(questions.id, questionId));
+      const copy = authoredQuestionSchema.parse(
+        (await proposeOf(questionId, owner.cookie).expect(200)).body,
+      );
+      expect(copy.id).not.toBe(questionId);
+      expect(copy).toMatchObject({ workspaceId: null, title: 'Add' });
+      // One hidden test is enough for an account, not for the platform.
+      expect(copy.status).toBe('DRAFT');
+      expect(copy.missing).toEqual(['At least two hidden tests']);
+      expect(copy.tests).toHaveLength(2);
+      const original = authoredQuestionSchema.parse(
+        (await call('get', `/authoring/questions/${questionId}`, owner.cookie).expect(200)).body,
+      );
+      expect(original.status).toBe('PRIVATE');
+      expect(original.canProposeCopy).toBe(true);
+      expect(copy.canProposeCopy).toBe(false);
+      expect(original.workspaceId).not.toBeNull();
+      const [entry] = await db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, 'question.propose-copy'), eq(auditLog.targetId, copy.id)));
+      expect(entry?.details).toMatchObject({ from: questionId, complete: false });
+
+      // Finishing the draft in their own proposals sends it, with the reference kept.
+      await call('post', `/authoring/questions/${copy.id}/tests`, owner.cookie)
+        .send({ isSample: false, args: [7, 8], expected: '15' })
+        .expect(201);
+      const refreshed = authoredQuestionSchema.parse(
+        (await call('get', `/authoring/questions/${copy.id}`, owner.cookie).expect(200)).body,
+      );
+      expect(refreshed.missing).toEqual(['A reference solution accepted on the current tests']);
+    });
+
+    test('a complete copy goes straight to review, reference solution included', async () => {
+      const { owner, e, questionId } = await usedInPublished();
+      await endEvent(e.id);
+      await db
+        .update(questions)
+        .set({
+          statement: 'Return the sum of a and b. Both fit in 32 bits.',
+          difficulty: 'EASY',
+          topics: ['math'],
+        })
+        .where(eq(questions.id, questionId));
+      const [q] = await db.select().from(questions).where(eq(questions.id, questionId));
+      await db.insert(tests).values({
+        questionId,
+        position: 3,
+        isSample: false,
+        args: [20, 22],
+        expected: 42,
+      });
+      // The account's reference was accepted on the revision before this test, so re-accept.
+      await db.insert(submissions).values({
+        userId: owner.id,
+        questionId,
+        purpose: 'REFERENCE',
+        mode: 'SUBMIT',
+        language: 'PYTHON',
+        code: 'def add(a, b):\n    return a + b\n',
+        idempotencyKey: randomUUID(),
+        status: 'DONE',
+        verdict: 'ACCEPTED',
+        testsTotal: 3,
+        testsPassed: 3,
+        revision: q!.revision,
+      });
+      const copy = authoredQuestionSchema.parse(
+        (await proposeOf(questionId, owner.cookie).expect(200)).body,
+      );
+      expect(copy).toMatchObject({ status: 'SUBMITTED', missing: [] });
+    });
   });
 });

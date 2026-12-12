@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, max, ne, sql } from 'drizzle-orm';
 import { unzipSync } from 'fflate';
 import type { z } from 'zod';
@@ -21,6 +22,7 @@ import {
   submissions,
   tests,
   users,
+  workspaces,
 } from '../../db/schema/index.js';
 import { argsProblem, signatureSchema, valueProblem, type Signature } from '../../harness/index.js';
 import { AppError } from '../../http/errors.js';
@@ -234,6 +236,8 @@ export async function authoredQuestion(
     q.type === 'CODING' ? referenceAccepted(db, q) : Promise.resolve(false),
     missingParts(db, q),
   ]);
+  const canProposeCopy =
+    (role === 'OWNER' || role === 'RECRUITER') && (await eventsAllEnded(db, q.id));
   return {
     ...summary(q, author),
     statement: q.statement,
@@ -258,8 +262,20 @@ export async function authoredQuestion(
     referenceAccepted: reference,
     canEdit: canEdit(user, q, role, locked),
     workspaceId: q.workspaceId,
+    canProposeCopy,
     missing,
   };
+}
+
+/** Used in at least one published event, and every such event has ended (REQ-3). */
+async function eventsAllEnded(db: Db, questionId: string) {
+  const used = await db
+    .select({ endsAt: events.endsAt })
+    .from(eventQuestions)
+    .innerJoin(events, eq(events.id, eventQuestions.eventId))
+    .where(and(eq(eventQuestions.questionId, questionId), eq(events.status, 'PUBLISHED')));
+  const now = Date.now();
+  return used.length > 0 && used.every((e) => e.endsAt.getTime() <= now);
 }
 
 /** Your questions; admins see every platform question; members see their account's. */
@@ -550,7 +566,8 @@ export async function importTests(
 export async function propose(db: Database, user: SessionUser, id: string) {
   return db.transaction(async (tx) => {
     const q = await load(tx, id, true);
-    if (q?.authorId !== user.id || q.workspaceId) throw notFound();
+    if (q?.workspaceId) return proposeCopy(tx, user, q);
+    if (q?.authorId !== user.id) throw notFound();
     if (!AUTHOR_EDITABLE.has(q.status))
       throw new AppError(
         'NOT_ALLOWED',
@@ -566,6 +583,113 @@ export async function propose(db: Database, user: SessionUser, id: string) {
       .returning();
     return authoredQuestion(tx, user, updated!);
   });
+}
+
+/**
+ * REQ-3: an account's own question goes for review as a copy, once every
+ * published event that used it has ended (AC-REQ-3.1). The copy belongs to the
+ * person who proposed it; the account's question is left as it is. Platform
+ * questions need more than account ones (a longer statement, a difficulty,
+ * topics, two hidden tests), so an incomplete copy stays a draft in the
+ * person's own proposals until they finish it.
+ */
+async function proposeCopy(tx: Transaction, user: SessionUser, q: Question) {
+  const role = await workspaceRole(tx, user, q);
+  if (role === null) throw notFound();
+  if (role === 'VIEWER')
+    throw new AppError('NOT_ALLOWED', 'Only owners and recruiters can propose this question.');
+  if (!(await eventsAllEnded(tx, q.id)))
+    throw new AppError(
+      'NOT_ALLOWED',
+      'A question can be proposed once the contest or hiring test that used it has ended.',
+    );
+
+  const [account] = await tx
+    .select({ name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, q.workspaceId!));
+  const [copy] = await tx
+    .insert(questions)
+    .values({
+      authorId: user.id,
+      type: q.type,
+      status: 'DRAFT',
+      title: q.title,
+      statement: q.statement,
+      difficulty: q.difficulty,
+      topics: q.topics,
+      signature: q.signature,
+      compare: q.compare,
+      timeLimitMs: q.timeLimitMs,
+      memoryLimitMb: q.memoryLimitMb,
+      hints: q.hints,
+      solution: q.solution,
+      source: account!.name,
+    })
+    .returning();
+  const ownTests = await tx.select().from(tests).where(eq(tests.questionId, q.id));
+  if (ownTests.length > 0)
+    await tx.insert(tests).values(
+      ownTests.map((t) => ({
+        questionId: copy!.id,
+        position: t.position,
+        isSample: t.isSample,
+        args: t.args,
+        expected: t.expected,
+        explanation: t.explanation,
+      })),
+    );
+  const options = await tx.select().from(mcqOptions).where(eq(mcqOptions.questionId, q.id));
+  if (options.length > 0)
+    await tx.insert(mcqOptions).values(options.map((o) => ({ ...o, questionId: copy!.id })));
+  // The same tests, so the reference the account's question passed still holds.
+  const [reference] = await tx
+    .select()
+    .from(submissions)
+    .where(
+      and(
+        eq(submissions.questionId, q.id),
+        eq(submissions.purpose, 'REFERENCE'),
+        eq(submissions.mode, 'SUBMIT'),
+        eq(submissions.verdict, 'ACCEPTED'),
+        eq(submissions.revision, q.revision),
+      ),
+    )
+    .orderBy(desc(submissions.receivedAt))
+    .limit(1);
+  if (reference)
+    await tx.insert(submissions).values({
+      userId: user.id,
+      questionId: copy!.id,
+      purpose: 'REFERENCE',
+      mode: 'SUBMIT',
+      language: reference.language,
+      code: reference.code,
+      idempotencyKey: randomUUID(),
+      status: 'DONE',
+      verdict: 'ACCEPTED',
+      testsTotal: reference.testsTotal,
+      testsPassed: reference.testsPassed,
+      revision: copy!.revision,
+      receivedAt: new Date(),
+    });
+  const complete = (await missingParts(tx, copy!)).length === 0;
+  const [result] = complete
+    ? await tx
+        .update(questions)
+        .set({ status: 'SUBMITTED' })
+        .where(eq(questions.id, copy!.id))
+        .returning()
+    : [copy!];
+  await recordAudit(tx, {
+    actorId: user.id,
+    action: 'question.propose-copy',
+    targetType: 'question',
+    targetId: copy!.id,
+    reason: null,
+    details: { from: q.id, workspaceId: q.workspaceId, title: q.title, complete },
+  });
+  return authoredQuestion(tx, user, result!);
 }
 
 /** "Two Sum Closest" → "two-sum-closest", then -2, -3… if taken. */
