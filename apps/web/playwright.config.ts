@@ -33,7 +33,11 @@ export default defineConfig({
     ...(process.env.ALL_BROWSERS
       ? [
           { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-          { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+          // WebKit treats http://localhost as secure for the Secure session cookie; 127.0.0.1 failed.
+          {
+            name: 'webkit',
+            use: { ...devices['Desktop Safari'], baseURL: `http://localhost:${port}` },
+          },
         ]
       : []),
   ],

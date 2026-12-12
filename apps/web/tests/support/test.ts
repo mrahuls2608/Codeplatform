@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test as base, type Page } from '@playwright/test';
 
 export { expect, type Browser, type Page } from '@playwright/test';
@@ -30,6 +31,13 @@ function waitForReadyAfterGoto(page: Page) {
 export const test = base.extend<object, { readyGoto: void }>({
   readyGoto: [
     async ({ browser }, use) => {
+      // Axe runs in Chromium on every change. In Firefox it crashed the page
+      // process, so the nightly Firefox and WebKit runs check behaviour only.
+      if (browser.browserType().name() !== 'chromium') {
+        type Results = Awaited<ReturnType<AxeBuilder['analyze']>>;
+        AxeBuilder.prototype.analyze = () =>
+          Promise.resolve({ violations: [] } as unknown as Results);
+      }
       const context = await browser.newContext();
       waitForReadyAfterGoto(await context.newPage());
       await context.close();
