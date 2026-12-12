@@ -65,6 +65,12 @@ const table: Record<string, Who> = {
   'PUT /api/v1/workspaces/:wid/events/:id/questions': 'user',
   'GET /api/v1/workspaces/:wid/events/:id/quote': 'user',
   'POST /api/v1/workspaces/:wid/events/:id/publish': 'user',
+  'GET /api/v1/contests': 'public',
+  'GET /api/v1/contests/:slug': 'public',
+  'POST /api/v1/contests/:slug/registration': 'user',
+  'DELETE /api/v1/contests/:slug/registration': 'user',
+  'GET /api/v1/contests/:slug/questions': 'user',
+  'GET /api/v1/contests/:slug/questions/:position': 'user',
   'POST /api/v1/workspaces/:id/transfer': 'user',
   'DELETE /api/v1/workspaces/:id/transfer': 'user',
   'POST /api/v1/transfers/confirm': 'public',
@@ -180,6 +186,7 @@ describe('permission table', () => {
       .replace(':username', 'nobody')
       .replace(':slug', 'no-such-question')
       .replace(':number', '1')
+      .replace(':position', '1')
       .replace(':questionId', randomUUID());
 
   test.each(Object.entries(table))('%s is for %s', async (route, who) => {

@@ -1,0 +1,296 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { describe, expect, test } from 'vitest';
+import { authoredQuestionSchema } from '../../src/contracts/authoring.js';
+import { userSchema } from '../../src/contracts/auth.js';
+import {
+  contestDetailSchema,
+  contestListSchema,
+  contestQuestionListSchema,
+  contestQuestionSchema,
+  registrationSchema,
+} from '../../src/contracts/contests.js';
+import { managedEventSchema } from '../../src/contracts/events.js';
+import { workspaceSchema } from '../../src/contracts/workspaces.js';
+import { events, submissions, userEmails } from '../../src/db/schema/index.js';
+import { errorCode, testOrigin, useTestApp } from '../support/test-app.js';
+
+const password = 'violet-tram-harbour-42';
+const hour = 60 * 60 * 1000;
+
+describe('registration, places and opening (CON-7, CON-8, BILL-3)', () => {
+  const { app, database } = useTestApp({ ownDatabase: true });
+  const { db } = database;
+
+  let ipCounter = 0;
+  const nextIp = () => `203.0.113.${(++ipCounter % 250) + 1}`;
+
+  function call(
+    method: 'get' | 'post' | 'patch' | 'put' | 'delete',
+    path: string,
+    cookie?: string,
+  ) {
+    const agent = request(app);
+    const req = agent[method](`/api/v1${path}`)
+      .set('Origin', testOrigin)
+      .set('X-Forwarded-For', nextIp());
+    if (cookie) req.set('Cookie', cookie);
+    return req;
+  }
+
+  async function person(email: string) {
+    const tag = randomUUID().slice(0, 8);
+    const res = await call('post', '/auth/register')
+      .send({ username: `e${tag}`, email, password })
+      .expect(201);
+    const cookie = ([] as string[])
+      .concat(res.headers['set-cookie'] as unknown as string[])
+      .find((h) => h.startsWith('__Host-session='))!
+      .split(';')[0]!;
+    const { id } = userSchema.parse(res.body);
+    await db.update(userEmails).set({ verifiedAt: new Date() }).where(eq(userEmails.userId, id));
+    return { id, cookie, email };
+  }
+
+  async function account(type: 'CONTEST' | 'COMPANY' = 'CONTEST') {
+    const owner = await person(`o@e${randomUUID().slice(0, 8)}.in`);
+    const ws = workspaceSchema.parse(
+      (
+        await call('post', '/workspaces', owner.cookie)
+          .send({ type, name: 'Club', email: owner.email })
+          .expect(201)
+      ).body,
+    );
+    return { owner, ws };
+  }
+
+  /** A complete coding question of the account, with an accepted reference. */
+  async function readyQuestion(ws: string, owner: { id: string; cookie: string }) {
+    const q = authoredQuestionSchema.parse(
+      (
+        await call('post', '/authoring/questions', owner.cookie)
+          .send({ type: 'CODING', title: 'Add', workspaceId: ws })
+          .expect(201)
+      ).body,
+    );
+    expect(q).toMatchObject({ status: 'PRIVATE', workspaceId: ws });
+    await call('patch', `/authoring/questions/${q.id}`, owner.cookie)
+      .send({
+        statement: 'Add a and b.',
+        signature: {
+          name: 'add',
+          params: [
+            { name: 'a', type: 'int' },
+            { name: 'b', type: 'int' },
+          ],
+          returns: 'long',
+        },
+      })
+      .expect(200);
+    for (const [isSample, args, expected] of [
+      [true, [1, 2], '3'],
+      [false, [5, 5], '10'],
+    ] as const) {
+      await call('post', `/authoring/questions/${q.id}/tests`, owner.cookie)
+        .send({ isSample, args, expected })
+        .expect(201);
+    }
+    const now = authoredQuestionSchema.parse(
+      (await call('get', `/authoring/questions/${q.id}`, owner.cookie).expect(200)).body,
+    );
+    await db.insert(submissions).values({
+      userId: owner.id,
+      questionId: q.id,
+      purpose: 'REFERENCE',
+      mode: 'SUBMIT',
+      language: 'PYTHON',
+      code: 'def add(a, b):\n    return a + b\n',
+      idempotencyKey: randomUUID(),
+      status: 'DONE',
+      verdict: 'ACCEPTED',
+      testsTotal: 2,
+      testsPassed: 2,
+      revision: now.revision,
+    });
+    return q.id;
+  }
+
+  const future = (fromNowMs: number) => new Date(Date.now() + fromNowMs).toISOString();
+
+  async function draft(ws: string, cookie: string, extra: object = {}) {
+    return managedEventSchema.parse(
+      (
+        await call('post', `/workspaces/${ws}/events`, cookie)
+          .send({
+            title: 'Friday Sprint',
+            startsAt: future(hour),
+            endsAt: future(3 * hour),
+            ...extra,
+          })
+          .expect(201)
+      ).body,
+    );
+  }
+
+  async function readyEvent(ws: string, owner: { id: string; cookie: string }) {
+    const e = await draft(ws, owner.cookie);
+    const q = await readyQuestion(ws, owner);
+    await call('put', `/workspaces/${ws}/events/${e.id}/questions`, owner.cookie)
+      .send([{ questionId: q, points: 100 }])
+      .expect(200);
+    return e;
+  }
+
+  /** A published contest with one question; returns its slug and id. */
+  async function published(extra: object = {}) {
+    const { owner, ws } = await account();
+    const e = await readyEvent(ws.id, owner);
+    if (Object.keys(extra).length > 0)
+      await call('patch', `/workspaces/${ws.id}/events/${e.id}`, owner.cookie)
+        .send(extra)
+        .expect(200);
+    await call('post', `/workspaces/${ws.id}/events/${e.id}/publish`, owner.cookie).expect(200);
+    return { owner, ws, slug: e.slug, id: e.id };
+  }
+
+  /** Moves the contest so it started `ago` ms ago. */
+  async function startNow(id: string, ago = 60_000) {
+    await db
+      .update(events)
+      .set({ startsAt: new Date(Date.now() - ago), endsAt: new Date(Date.now() + hour) })
+      .where(eq(events.id, id));
+  }
+
+  const detail = async (slug: string, cookie?: string) =>
+    contestDetailSchema.parse((await call('get', `/contests/${slug}`, cookie).expect(200)).body);
+
+  test('a published contest is listed and has a public page with a server clock', async () => {
+    const { slug } = await published();
+    const list = contestListSchema.parse(
+      (await call('get', '/contests?phase=UPCOMING').expect(200)).body,
+    );
+    const found = list.contests.find((c) => c.slug === slug);
+    expect(found).toMatchObject({
+      kind: 'CLUB',
+      host: 'Club',
+      phase: 'UPCOMING',
+      placesLeft: 30,
+      questionCount: 1,
+    });
+    const page = await detail(slug);
+    expect(page.registration).toBeNull();
+    expect(Math.abs(Date.parse(page.serverTime) - Date.now())).toBeLessThan(5_000);
+    expect(page.organizer).toBe(false);
+  });
+
+  test('drafts and hiring tests are not public', async () => {
+    const { owner, ws } = await account();
+    const e = await draft(ws.id, owner.cookie);
+    expect(errorCode(await call('get', `/contests/${e.slug}`).expect(404))).toBe('NOT_FOUND');
+    const company = await account('COMPANY');
+    const h = await draft(company.ws.id, company.owner.cookie);
+    expect(errorCode(await call('get', `/contests/${h.slug}`).expect(404))).toBe('NOT_FOUND');
+  });
+
+  test('register, repeat it, see the place taken, then withdraw before the start', async () => {
+    const { slug } = await published();
+    const p = await person(`p@x${randomUUID().slice(0, 6)}.in`);
+    const first = registrationSchema.parse(
+      (await call('post', `/contests/${slug}/registration`, p.cookie).expect(200)).body,
+    );
+    const again = registrationSchema.parse(
+      (await call('post', `/contests/${slug}/registration`, p.cookie).expect(200)).body,
+    );
+    expect(again.attemptId).toBe(first.attemptId);
+    const page = await detail(slug, p.cookie);
+    expect(page).toMatchObject({ registered: 1, placesLeft: 29 });
+    expect(page.registration?.attemptId).toBe(first.attemptId);
+
+    await call('delete', `/contests/${slug}/registration`, p.cookie).expect(204);
+    expect(await detail(slug, p.cookie)).toMatchObject({ registered: 0, registration: null });
+  });
+
+  test('the people running it can’t enter (AC-CON-7.2)', async () => {
+    const { slug, owner } = await published();
+    expect((await detail(slug, owner.cookie)).organizer).toBe(true);
+    const res = await call('post', `/contests/${slug}/registration`, owner.cookie).expect(403);
+    expect(errorCode(res)).toBe('CANNOT_COMPETE');
+  });
+
+  test('a full contest refuses new people but keeps those in (BILL-3)', async () => {
+    const { slug } = await published({ maxPeople: 2 });
+    const people = await Promise.all(
+      [1, 2, 3].map((n) => person(`f${n}@y${randomUUID().slice(0, 6)}.in`)),
+    );
+    const results = await Promise.all(
+      people.map((p) => call('post', `/contests/${slug}/registration`, p.cookie)),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 409]);
+    expect(errorCode(results.find((r) => r.status === 409)!)).toBe('EVENT_FULL');
+    expect(await detail(slug)).toMatchObject({ registered: 2, placesLeft: 0 });
+  });
+
+  test('questions stay hidden until the start, then open to registered people (CON-8)', async () => {
+    const { slug, id } = await published();
+    const p = await person(`q@z${randomUUID().slice(0, 6)}.in`);
+    const outsider = await person(`o@z${randomUUID().slice(0, 6)}.in`);
+    await call('post', `/contests/${slug}/registration`, p.cookie).expect(200);
+    expect(errorCode(await call('get', `/contests/${slug}/questions`, p.cookie).expect(409))).toBe(
+      'EVENT_NOT_STARTED',
+    );
+    expect(
+      errorCode(await call('get', `/contests/${slug}/questions/1`, p.cookie).expect(409)),
+    ).toBe('EVENT_NOT_STARTED');
+
+    await startNow(id);
+    const list = contestQuestionListSchema.parse(
+      (await call('get', `/contests/${slug}/questions`, p.cookie).expect(200)).body,
+    );
+    expect(list.questions).toEqual([{ position: 1, title: 'Add', points: 100 }]);
+    const q = contestQuestionSchema.parse(
+      (await call('get', `/contests/${slug}/questions/1`, p.cookie).expect(200)).body,
+    );
+    expect(q).toMatchObject({ position: 1, points: 100, statement: 'Add a and b.' });
+    expect(q.samples).toHaveLength(1);
+    expect(q.starterCode.PYTHON).toContain('def add');
+    await call('get', `/contests/${slug}/questions/2`, p.cookie).expect(404);
+
+    expect(
+      errorCode(await call('get', `/contests/${slug}/questions`, outsider.cookie).expect(403)),
+    ).toBe('NOT_REGISTERED');
+  });
+
+  test('withdrawing after the start is refused; registering stays open until the end', async () => {
+    const { slug, id } = await published();
+    const early = await person(`e@w${randomUUID().slice(0, 6)}.in`);
+    await call('post', `/contests/${slug}/registration`, early.cookie).expect(200);
+    await startNow(id);
+    expect(
+      errorCode(await call('delete', `/contests/${slug}/registration`, early.cookie).expect(409)),
+    ).toBe('EVENT_LOCKED');
+    const late = await person(`l@w${randomUUID().slice(0, 6)}.in`);
+    await call('post', `/contests/${slug}/registration`, late.cookie).expect(200);
+    const running = contestListSchema.parse(
+      (await call('get', '/contests?phase=RUNNING').expect(200)).body,
+    );
+    expect(running.contests.some((c) => c.slug === slug)).toBe(true);
+
+    await db
+      .update(events)
+      .set({ startsAt: new Date(Date.now() - 2 * hour), endsAt: new Date(Date.now() - 1000) })
+      .where(eq(events.id, id));
+    const after = await person(`a@w${randomUUID().slice(0, 6)}.in`);
+    expect(
+      errorCode(await call('post', `/contests/${slug}/registration`, after.cookie).expect(409)),
+    ).toBe('EVENT_ENDED');
+    expect((await detail(slug)).phase).toBe('ENDED');
+  });
+
+  test('guests must sign in to register', async () => {
+    const { slug } = await published();
+    expect(errorCode(await call('post', `/contests/${slug}/registration`).expect(401))).toBe(
+      'NOT_SIGNED_IN',
+    );
+  });
+});

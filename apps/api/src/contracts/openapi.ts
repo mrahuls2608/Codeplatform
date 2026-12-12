@@ -79,6 +79,14 @@ import {
   quoteSchema,
   updateEventBodySchema,
 } from './events.js';
+import {
+  contestDetailSchema,
+  contestListSchema,
+  contestQuerySchema,
+  contestQuestionListSchema,
+  contestQuestionSchema,
+  registrationSchema,
+} from './contests.js';
 import { errorBodySchema } from './errors.js';
 import {
   rejudgeResultSchema,
@@ -1232,6 +1240,87 @@ export function buildOpenApiDocument() {
       402: error('PAYMENT_REQUIRED: get the quote and pay'),
       ...eventErrors,
       409: error('NOT_READY_TO_PUBLISH (lists every failed check); EVENT_LOCKED; PAID_EVENTS_OFF'),
+    },
+  });
+
+  const slugParams = z.object({ slug: z.string() });
+  const contestQuestionParams = z.object({ slug: z.string(), position: z.int() });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/contests',
+    tags: ['Contests'],
+    summary: 'Club and weekly contests: upcoming and running first, then ended',
+    request: { query: contestQuerySchema },
+    responses: { 200: { description: 'Contests', content: json(contestListSchema) } },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/contests/{slug}',
+    tags: ['Contests'],
+    summary: 'Details, places left, server time and your registration',
+    request: { params: slugParams },
+    responses: {
+      200: { description: 'The contest', content: json(contestDetailSchema) },
+      404: error('NOT_FOUND'),
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/contests/{slug}/registration',
+    tags: ['Contests'],
+    summary: 'Register until the end while there are places; repeating it changes nothing',
+    security: signedIn,
+    request: { params: slugParams },
+    responses: {
+      200: { description: 'Registered', content: json(registrationSchema) },
+      401: error('NOT_SIGNED_IN'),
+      403: error('CANNOT_COMPETE: you help run it'),
+      404: error('NOT_FOUND'),
+      409: error('EVENT_FULL; EVENT_ENDED'),
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/contests/{slug}/registration',
+    tags: ['Contests'],
+    summary: 'Withdraw and free the place, before the start only',
+    security: signedIn,
+    request: { params: slugParams },
+    responses: {
+      204: { description: 'Withdrawn' },
+      401: error('NOT_SIGNED_IN'),
+      404: error('NOT_FOUND'),
+      409: error('EVENT_LOCKED: it has started'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/contests/{slug}/questions',
+    tags: ['Contests'],
+    summary: 'The questions, for registered people, from the start',
+    security: signedIn,
+    request: { params: slugParams },
+    responses: {
+      200: { description: 'Questions in order', content: json(contestQuestionListSchema) },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_REGISTERED'),
+      404: error('NOT_FOUND'),
+      409: error('EVENT_NOT_STARTED'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/contests/{slug}/questions/{position}',
+    tags: ['Contests'],
+    summary: 'One question with samples and starter code',
+    security: signedIn,
+    request: { params: contestQuestionParams },
+    responses: {
+      200: { description: 'The question', content: json(contestQuestionSchema) },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_REGISTERED'),
+      404: error('NOT_FOUND'),
+      409: error('EVENT_NOT_STARTED'),
     },
   });
 

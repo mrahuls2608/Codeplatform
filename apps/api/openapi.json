@@ -3736,6 +3736,350 @@
           "totalPaise",
           "payable"
         ]
+      },
+      "ContestList": {
+        "type": "object",
+        "properties": {
+          "contests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContestSummary"
+            }
+          }
+        },
+        "required": [
+          "contests"
+        ]
+      },
+      "ContestSummary": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CLUB",
+              "WEEKLY"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scoring": {
+            "type": "string",
+            "enum": [
+              "POINTS",
+              "PENALTY"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "UPCOMING",
+              "RUNNING",
+              "ENDED"
+            ]
+          },
+          "questionCount": {
+            "type": "integer"
+          },
+          "registered": {
+            "type": "integer"
+          },
+          "placesLeft": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "kind",
+          "host",
+          "scoring",
+          "startsAt",
+          "endsAt",
+          "phase",
+          "questionCount",
+          "registered",
+          "placesLeft",
+          "cancelled"
+        ]
+      },
+      "ContestDetail": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CLUB",
+              "WEEKLY"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scoring": {
+            "type": "string",
+            "enum": [
+              "POINTS",
+              "PENALTY"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "UPCOMING",
+              "RUNNING",
+              "ENDED"
+            ]
+          },
+          "questionCount": {
+            "type": "integer"
+          },
+          "registered": {
+            "type": "integer"
+          },
+          "placesLeft": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "registration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContestRegistration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "organizer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "kind",
+          "host",
+          "scoring",
+          "startsAt",
+          "endsAt",
+          "phase",
+          "questionCount",
+          "registered",
+          "placesLeft",
+          "cancelled",
+          "description",
+          "serverTime",
+          "registration",
+          "organizer"
+        ]
+      },
+      "ContestRegistration": {
+        "type": "object",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "attemptId",
+          "registeredAt"
+        ]
+      },
+      "ContestQuestionList": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContestQuestionSummary"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ]
+      },
+      "ContestQuestionSummary": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "title",
+          "points"
+        ]
+      },
+      "ContestQuestion": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "args": {
+                  "type": "array",
+                  "items": {}
+                },
+                "expected": {},
+                "explanation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "args",
+                "explanation"
+              ]
+            }
+          },
+          "starterCode": {
+            "type": "object",
+            "properties": {
+              "C": {
+                "type": "string"
+              },
+              "CPP": {
+                "type": "string"
+              },
+              "JAVA": {
+                "type": "string"
+              },
+              "PYTHON": {
+                "type": "string"
+              },
+              "JAVASCRIPT": {
+                "type": "string"
+              },
+              "TYPESCRIPT": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "C",
+              "CPP",
+              "JAVA",
+              "PYTHON",
+              "JAVASCRIPT",
+              "TYPESCRIPT"
+            ]
+          },
+          "timeLimitMs": {
+            "type": "integer"
+          },
+          "memoryLimitMb": {
+            "type": "integer"
+          },
+          "compare": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "UNORDERED"
+            ]
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "points": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "statement",
+          "signature",
+          "samples",
+          "starterCode",
+          "timeLimitMs",
+          "memoryLimitMb",
+          "compare",
+          "questionId",
+          "position",
+          "points"
+        ]
       }
     },
     "securitySchemes": {
@@ -9259,6 +9603,382 @@
           },
           "409": {
             "description": "NOT_READY_TO_PUBLISH (lists every failed check); EVENT_LOCKED; PAID_EVENTS_OFF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contests": {
+      "get": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "Club and weekly contests: upcoming and running first, then ended",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UPCOMING",
+                "RUNNING",
+                "ENDED"
+              ]
+            },
+            "required": false,
+            "name": "phase",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CLUB",
+                "WEEKLY"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contests/{slug}": {
+      "get": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "Details, places left, server time and your registration",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The contest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contests/{slug}/registration": {
+      "post": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "Register until the end while there are places; repeating it changes nothing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestRegistration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CANNOT_COMPETE: you help run it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_FULL; EVENT_ENDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "Withdraw and free the place, before the start only",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Withdrawn"
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_LOCKED: it has started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contests/{slug}/questions": {
+      "get": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "The questions, for registered people, from the start",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Questions in order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestQuestionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_REGISTERED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_NOT_STARTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contests/{slug}/questions/{position}": {
+      "get": {
+        "tags": [
+          "Contests"
+        ],
+        "summary": "One question with samples and starter code",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "required": true,
+            "name": "position",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The question",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContestQuestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_REGISTERED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_NOT_STARTED",
             "content": {
               "application/json": {
                 "schema": {
