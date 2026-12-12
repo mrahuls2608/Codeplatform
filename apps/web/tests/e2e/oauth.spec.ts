@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '../support/test';
 import { fakeLinks, newPerson, signOut, signUp } from '../support/auth';
 
 /** What the fake Google or GitHub will say when the button is pressed. */

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/test';
 import { newPerson, password, signIn, signOut, signUp } from '../support/auth';
 
 test.describe('top bar', () => {

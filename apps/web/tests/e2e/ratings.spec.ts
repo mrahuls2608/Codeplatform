@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '../support/test';
 import { signUp } from '../support/auth';
 
 const fake = 'http://127.0.0.1:3101';
@@ -82,6 +82,8 @@ test('ratings are applied once, then show on rankings and profiles (RANK-2, RANK
   await expect(page.getByText('Ratings applied for 3 people').first()).toBeVisible();
   await expect(page.getByText('Ratings are applied for this contest.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply ratings' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Publish questions' }).click();
+  await expect(page.getByText('0 questions published').first()).toBeVisible();
 
   await page.getByRole('link', { name: 'Rankings' }).click();
   await expect(page.getByRole('heading', { name: 'Rankings', level: 1 })).toBeVisible();

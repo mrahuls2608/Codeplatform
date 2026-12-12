@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/test';
 
 /** Keyboard tests for every phase 0 component (docs/components.md, rule 6). */
 

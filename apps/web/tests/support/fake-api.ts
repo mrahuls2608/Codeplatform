@@ -1863,6 +1863,18 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     if (!admin) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
     if (admin.role !== 'ADMIN')
       return (fail(res, 403, 'NOT_ALLOWED', "You don't have access to this."), true);
+    const share = /^\/([^/]+)\/publish-questions$/.exec(weeklyPath[1] ?? '');
+    if (req.method === 'POST' && share) {
+      const e = fakeEvents.find((x) => x.id === share[1] && isWeekly(x));
+      if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such contest.'), true);
+      if (Date.now() < Date.parse(e.endsAt))
+        return (
+          fail(res, 403, 'NOT_ALLOWED', 'Questions can be published once the contest has ended.'),
+          true
+        );
+      // The fake keeps no platform questions on weekly contests.
+      return (send(res, 200, { published: [], skipped: [] }), true);
+    }
     const apply = /^\/([^/]+)\/apply-ratings$/.exec(weeklyPath[1] ?? '');
     if (req.method === 'POST' && apply) {
       const e = fakeEvents.find((x) => x.id === apply[1] && isWeekly(x));

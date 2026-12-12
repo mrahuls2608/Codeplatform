@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '../support/test';
 import { newPerson, signUp } from '../support/auth';
 
 /** Sets a role the way the set-role command does on a real server. */
