@@ -3,6 +3,10 @@ import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/features/auth/current-user';
 import { authHref } from '@/features/auth/return-to';
 import { serverApi } from '@/features/auth/server-api';
+import { NewQuestionForm } from '@/features/authoring/new-question-form';
+import { QuestionTable } from '@/features/authoring/question-table';
+import { EventList } from '@/features/events/event-list';
+import { NewEventForm } from '@/features/events/new-event-form';
 import { SettingsSection } from '@/features/settings/section';
 import { roleLabel, statusLabel, statusTone, typeLabel } from '@/features/workspaces/labels';
 import { TransferPanel } from '@/features/workspaces/transfer-panel';
@@ -22,14 +26,22 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
   const me = await getCurrentUser();
   if (!me) redirect(authHref('/signin', `/w/${id}`));
 
+  const api = await serverApi();
   let workspace;
   try {
-    workspace = await (await serverApi()).get('/api/v1/workspaces/{id}', { params: { id } });
+    workspace = await api.get('/api/v1/workspaces/{id}', { params: { id } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   }
   const isOwner = workspace.role === 'OWNER';
+  const canEdit = workspace.role !== 'VIEWER' && workspace.status !== 'CLOSED';
+  const hiring = workspace.type === 'COMPANY';
+  const [{ events: list }, { questions }] = await Promise.all([
+    api.get('/api/v1/workspaces/{wid}/events', { params: { wid: id } }),
+    api.get('/api/v1/authoring/questions', { query: { workspaceId: id } }),
+  ]);
+  const verified = me.emails.some((e) => e.verified);
   const events = workspace.type === 'CONTEST' ? 'contests' : 'hiring tests';
 
   return (
@@ -71,6 +83,52 @@ export default async function WorkspacePage({ params }: PageProps<'/w/[id]'>) {
           </dd>
         </div>
       </dl>
+
+      <SettingsSection
+        id="events"
+        title={hiring ? 'Hiring tests' : 'Contests'}
+        intro={
+          hiring
+            ? 'Each candidate gets their own timed attempt while the test is open.'
+            : 'Everyone starts together and ranks on one leaderboard.'
+        }
+      >
+        <EventList
+          events={list}
+          workspaceId={id}
+          timeZone={me.user.timeZone}
+          empty={`No ${events} yet.`}
+        />
+        {canEdit && (
+          <NewEventForm
+            workspaceId={id}
+            hiring={hiring}
+            timeZone={me.user.timeZone}
+            now={new Date().toISOString()}
+          />
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        id="questions"
+        title="Questions"
+        intro={`Private to this account. Use them in your ${events}.${hiring ? '' : ' Contests use coding questions.'}`}
+      >
+        <QuestionTable
+          questions={questions}
+          base="/my-questions"
+          showAuthor
+          empty="No questions yet."
+        />
+        {canEdit &&
+          (verified ? (
+            <NewQuestionForm workspaceId={id} codingOnly={!hiring} />
+          ) : (
+            <Notice tone="info" title="Verify your email to write questions">
+              We send a link when you sign up. You can ask for a new one in Settings.
+            </Notice>
+          ))}
+      </SettingsSection>
 
       {isOwner && (
         <>

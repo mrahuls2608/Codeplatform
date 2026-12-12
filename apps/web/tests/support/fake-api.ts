@@ -352,6 +352,7 @@ type FakeWorkspace = {
   ownerEmail: string;
   createdAt: string;
   transfer?: FakeTransfer;
+  freeEventsUsed?: number;
 };
 type FakeTransfer = {
   id: string;
@@ -396,7 +397,7 @@ const toWorkspace = (w: FakeWorkspace) => ({
   domain: w.domain,
   status: w.status,
   role: 'OWNER' as const,
-  freeEventsLeft: 3,
+  freeEventsLeft: 3 - (w.freeEventsUsed ?? 0),
   createdAt: w.createdAt,
 });
 
@@ -1447,10 +1448,245 @@ async function mockRoute(req: IncomingMessage, res: ServerResponse): Promise<boo
   return (fail(res, 404, 'NOT_FOUND', "This test doesn't exist."), true);
 }
 
+/** An account's own questions and its contest drafts (CON-1 to CON-4, BILL-1). */
+type FakeAccountQuestion = {
+  id: string;
+  workspaceId: string;
+  type: 'CODING' | 'MCQ';
+  title: string;
+  ready: boolean;
+  author: string;
+};
+type FakeEvent = {
+  id: string;
+  workspace: FakeWorkspace;
+  title: string;
+  description: string;
+  status: 'DRAFT' | 'PUBLISHED';
+  scoring: 'POINTS' | 'PENALTY' | null;
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number | null;
+  maxPeople: number;
+  usedFreeEvent: boolean;
+  questions: { questionId: string; points: number }[];
+  createdAt: string;
+};
+const accountQuestions: FakeAccountQuestion[] = [];
+const fakeEvents: FakeEvent[] = [];
+
+function checklistOf(e: FakeEvent) {
+  const hiring = e.workspace.type === 'COMPANY';
+  const minutes = (Date.parse(e.endsAt) - Date.parse(e.startsAt)) / 60_000;
+  const qs = e.questions.map((x) => accountQuestions.find((q) => q.id === x.questionId)!);
+  return [
+    { key: 'questions', label: 'Has at least one question', ok: qs.length > 0 },
+    hiring
+      ? {
+          key: 'duration',
+          label: 'Each candidate gets 10 to 240 minutes',
+          ok: (e.durationMinutes ?? 0) >= 10 && (e.durationMinutes ?? 0) <= 240,
+        }
+      : {
+          key: 'duration',
+          label: 'Lasts 15 minutes to 7 days',
+          ok: minutes >= 15 && minutes <= 7 * 24 * 60,
+        },
+    { key: 'start', label: 'Starts in the future', ok: Date.parse(e.startsAt) > Date.now() },
+    { key: 'ready', label: 'Every question is ready', ok: qs.every((q) => q.ready) },
+  ];
+}
+
+function toManagedEvent(e: FakeEvent) {
+  return {
+    id: e.id,
+    kind: e.workspace.type === 'COMPANY' ? ('HIRING' as const) : ('CLUB' as const),
+    workspaceId: e.workspace.id,
+    slug: e.id.slice(0, 8),
+    title: e.title,
+    description: e.description,
+    status: e.status,
+    scoring: e.scoring,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    durationMinutes: e.durationMinutes,
+    maxPeople: e.maxPeople,
+    usedFreeEvent: e.usedFreeEvent,
+    registered: 0,
+    questions: e.questions.map((x, i) => {
+      const q = accountQuestions.find((y) => y.id === x.questionId)!;
+      return {
+        questionId: q.id,
+        title: q.title,
+        type: q.type,
+        position: i + 1,
+        points: x.points,
+        missing: q.ready ? [] : ['at least one hidden test'],
+      };
+    }),
+    checklist: checklistOf(e),
+    createdAt: e.createdAt,
+  };
+}
+
+function quoteOf(e: FakeEvent) {
+  const left = 3 - (e.workspace.freeEventsUsed ?? 0);
+  const extraQ = Math.max(0, e.questions.length - 3);
+  const extraP = Math.max(0, e.maxPeople - 30);
+  if (left > 0 && extraQ === 0 && extraP === 0)
+    return { usesFreeEvent: true, freeEventsLeft: left, lines: [], totalPaise: 0, payable: true };
+  const lines = [
+    { label: 'Base fee', amountPaise: 99_900 },
+    ...(extraQ ? [{ label: `${extraQ} extra questions`, amountPaise: extraQ * 10_000 }] : []),
+    ...(extraP ? [{ label: `${extraP} extra people`, amountPaise: extraP * 500 }] : []),
+  ];
+  const totalPaise = lines.reduce((a, l) => a + l.amountPaise, 0);
+  return { usesFreeEvent: false, freeEventsLeft: left, lines, totalPaise, payable: false };
+}
+
+async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const path = url.pathname;
+  if (req.method === 'POST' && path === '/__fake/account-question') {
+    const body = await readBody(req);
+    const q: FakeAccountQuestion = {
+      id: randomUUID(),
+      workspaceId: str(body.workspaceId),
+      type: body.type === 'MCQ' ? 'MCQ' : 'CODING',
+      title: str(body.title),
+      ready: body.ready !== false,
+      author: 'fake',
+    };
+    accountQuestions.push(q);
+    return (send(res, 200, { id: q.id }), true);
+  }
+  if (path === '/api/v1/authoring/questions' && url.searchParams.has('workspaceId')) {
+    if (!sessionUser(req)) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+    const wid = url.searchParams.get('workspaceId');
+    const list = accountQuestions
+      .filter((q) => q.workspaceId === wid)
+      .map((q) => ({
+        id: q.id,
+        type: q.type,
+        title: q.title,
+        status: 'PRIVATE' as const,
+        author: q.author,
+        workspaceId: q.workspaceId,
+        updatedAt: new Date().toISOString(),
+      }));
+    return (send(res, 200, { questions: list }), true);
+  }
+  const m =
+    /^\/api\/v1\/workspaces\/([^/]+)\/events(?:\/([^/]+))?(?:\/(questions|quote|publish))?$/.exec(
+      path,
+    );
+  if (!m) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+  const w = workspaces.find((x) => x.id === m[1] && x.owner === me);
+  if (!w) return (fail(res, 404, 'NOT_FOUND', 'No such account.'), true);
+  if (!m[2]) {
+    if (req.method === 'GET')
+      return (
+        send(res, 200, {
+          events: fakeEvents
+            .filter((e) => e.workspace === w)
+            .map((e) => {
+              const { questions, checklist, description, ...rest } = toManagedEvent(e);
+              void checklist;
+              void description;
+              return { ...rest, questionCount: questions.length };
+            }),
+        }),
+        true
+      );
+    const body = await readBody(req);
+    if (str(body.title).trim().length < 3)
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { title: 'Use at least 3 characters.' },
+        }),
+        true
+      );
+    const hiring = w.type === 'COMPANY';
+    const e: FakeEvent = {
+      id: randomUUID(),
+      workspace: w,
+      title: str(body.title).trim(),
+      description: '',
+      status: 'DRAFT',
+      scoring: hiring ? null : 'POINTS',
+      startsAt: str(body.startsAt),
+      endsAt: str(body.endsAt),
+      durationMinutes: hiring ? 60 : null,
+      maxPeople: 30,
+      usedFreeEvent: false,
+      questions: [],
+      createdAt: new Date().toISOString(),
+    };
+    fakeEvents.unshift(e);
+    return (send(res, 201, toManagedEvent(e)), true);
+  }
+  const e = fakeEvents.find((x) => x.id === m[2] && x.workspace === w);
+  if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such contest.'), true);
+  if (req.method === 'GET' && !m[3]) return (send(res, 200, toManagedEvent(e)), true);
+  if (req.method === 'GET' && m[3] === 'quote') return (send(res, 200, quoteOf(e)), true);
+  if (e.status !== 'DRAFT')
+    return (fail(res, 409, 'EVENT_LOCKED', 'Published contests can’t be changed here.'), true);
+  if (req.method === 'PATCH') {
+    const body = await readBody(req);
+    if (typeof body.title === 'string') e.title = body.title;
+    if (typeof body.description === 'string') e.description = body.description;
+    if (body.scoring === 'POINTS' || body.scoring === 'PENALTY') e.scoring = body.scoring;
+    if (typeof body.startsAt === 'string') e.startsAt = body.startsAt;
+    if (typeof body.endsAt === 'string') e.endsAt = body.endsAt;
+    if (typeof body.durationMinutes === 'number') e.durationMinutes = body.durationMinutes;
+    if (typeof body.maxPeople === 'number') e.maxPeople = body.maxPeople;
+    if (e.scoring === 'PENALTY') e.questions.forEach((q) => (q.points = 1));
+    return (send(res, 200, toManagedEvent(e)), true);
+  }
+  if (req.method === 'DELETE') {
+    fakeEvents.splice(fakeEvents.indexOf(e), 1);
+    return (send(res, 204), true);
+  }
+  if (req.method === 'PUT' && m[3] === 'questions') {
+    let raw = '';
+    for await (const chunk of req) raw += String(chunk);
+    const body = JSON.parse(raw || '[]') as { questionId: string; points: number }[];
+    e.questions = body.map((x) => ({
+      questionId: x.questionId,
+      points: e.scoring === 'PENALTY' ? 1 : x.points,
+    }));
+    return (send(res, 200, toManagedEvent(e)), true);
+  }
+  if (req.method === 'POST' && m[3] === 'publish') {
+    const failing = checklistOf(e).filter((c) => !c.ok);
+    if (failing.length > 0)
+      return (
+        fail(
+          res,
+          409,
+          'NOT_READY_TO_PUBLISH',
+          `Not ready yet: ${failing.map((c) => c.label.toLowerCase()).join('; ')}.`,
+        ),
+        true
+      );
+    const quote = quoteOf(e);
+    if (!quote.usesFreeEvent)
+      return (fail(res, 402, 'PAYMENT_REQUIRED', 'This contest needs payment first.'), true);
+    w.freeEventsUsed = (w.freeEventsUsed ?? 0) + 1;
+    e.usedFreeEvent = true;
+    e.status = 'PUBLISHED';
+    return (send(res, 200, toManagedEvent(e)), true);
+  }
+  return (fail(res, 404, 'NOT_FOUND', 'Not found.'), true);
+}
+
 createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
     if (await transferRoute(req, res)) return;
+    if (await eventRoute(req, res)) return;
     if (await workspaceRoute(req, res)) return;
     if (await adminRoute(req, res)) return;
     if (await settingsRoute(req, res)) return;

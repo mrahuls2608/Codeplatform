@@ -149,12 +149,16 @@ function StatusBar({ q, setQ, isAdmin, isAuthor }: Part & { isAdmin: boolean; is
 
   const askReason = (what: string) =>
     window.prompt(`Why ${what}? This goes in the audit log.`)?.trim();
-  const canPropose = isAuthor && (q.status === 'DRAFT' || q.status === 'CHANGES_REQUESTED');
+  // An account's own questions stay private to it: never proposed, never published.
+  const own = q.workspaceId !== null;
+  const canPropose = !own && isAuthor && (q.status === 'DRAFT' || q.status === 'CHANGES_REQUESTED');
   const canPublish =
+    !own &&
     isAdmin &&
     ['DRAFT', 'CHANGES_REQUESTED', 'SUBMITTED', 'ARCHIVED', 'PRIVATE'].includes(q.status);
-  const canDelete =
-    (isAuthor || isAdmin) && ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'].includes(q.status);
+  const canDelete = own
+    ? q.canEdit
+    : (isAuthor || isAdmin) && ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'].includes(q.status);
 
   return (
     <div className="flex flex-col gap-3">
@@ -181,7 +185,7 @@ function StatusBar({ q, setQ, isAdmin, isAuthor }: Part & { isAdmin: boolean; is
                 await api.delete('/api/v1/authoring/questions/{id}', undefined, {
                   params: { id: q.id },
                 });
-                router.push('/my-questions');
+                router.push(own ? `/w/${q.workspaceId}#questions` : '/my-questions');
                 return undefined;
               }, 'Question deleted');
             }}
@@ -260,7 +264,14 @@ function StatusBar({ q, setQ, isAdmin, isAuthor }: Part & { isAdmin: boolean; is
         </p>
       )}
       {q.missing.length > 0 && q.status !== 'PUBLISHED' && (
-        <Notice tone="info" title="Still needed before it can be proposed">
+        <Notice
+          tone="info"
+          title={
+            own
+              ? 'Still needed before a contest can use it'
+              : 'Still needed before it can be proposed'
+          }
+        >
           <ul className="list-disc pl-5">
             {q.missing.map((m) => (
               <li key={m}>{m}</li>

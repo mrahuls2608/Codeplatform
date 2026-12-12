@@ -1701,6 +1701,7 @@ export interface paths {
             | 'PUBLISHED'
             | 'ARCHIVED'
             | 'PRIVATE';
+          workspaceId?: string;
         };
         header?: never;
         path?: never;
@@ -4704,6 +4705,557 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{wid}/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The account's contests or hiring tests, newest first */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Events */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEventList'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** Create a draft. A contest account makes contests; a company account, hiring tests. */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateEvent'];
+        };
+      };
+      responses: {
+        /** @description The draft */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The event with its questions and publishing checks */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description The event */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    /** Delete a draft */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Deleted */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_LOCKED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /** Edit a draft */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['UpdateEvent'];
+        };
+      };
+      responses: {
+        /** @description The event */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_LOCKED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}/questions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set the questions in order with their points. Only the account's own questions; with solved and penalty each is worth 1. */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['EventQuestions'];
+        };
+      };
+      responses: {
+        /** @description The event */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description VALIDATION_FAILED */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description EVENT_LOCKED */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What publishing costs, line by line (docs/prd.md, section 6.6) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description The quote */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Quote'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{wid}/events/{id}/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Publish when every check passes, using a free event if one is left */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          wid: string;
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Published */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ManagedEvent'];
+          };
+        };
+        /** @description NOT_SIGNED_IN */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description PAYMENT_REQUIRED: get the quote and pay */
+        402: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_ALLOWED: viewers cannot change anything */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_FOUND, also for another account's event (AC-CON-1.1) */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+        /** @description NOT_READY_TO_PUBLISH (lists every failed check); EVENT_LOCKED; PAID_EVENTS_OFF */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Error'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5061,6 +5613,8 @@ export interface components {
       reviews: components['schemas']['QuestionReview'][];
       referenceAccepted: boolean;
       canEdit: boolean;
+      /** Format: uuid */
+      workspaceId: string | null;
       missing: string[];
     };
     AuthoredTest: {
@@ -5086,6 +5640,8 @@ export interface components {
       /** @enum {string} */
       type: 'CODING' | 'MCQ';
       title: string;
+      /** Format: uuid */
+      workspaceId?: string;
     };
     UpdateQuestion: {
       title?: string;
@@ -5589,6 +6145,116 @@ export interface components {
     TransferDecision: {
       approve: boolean;
       reason: string;
+    };
+    ManagedEventList: {
+      events: components['schemas']['ManagedEventSummary'][];
+    };
+    ManagedEventSummary: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'CLUB' | 'WEEKLY' | 'HIRING';
+      /** Format: uuid */
+      workspaceId: string | null;
+      slug: string;
+      title: string;
+      /** @enum {string} */
+      status: 'DRAFT' | 'AWAITING_PAYMENT' | 'PUBLISHED' | 'CANCELLED';
+      /** @enum {string|null} */
+      scoring: 'POINTS' | 'PENALTY' | null;
+      /** Format: date-time */
+      startsAt: string;
+      /** Format: date-time */
+      endsAt: string;
+      durationMinutes: number | null;
+      maxPeople: number | null;
+      usedFreeEvent: boolean;
+      registered: number;
+      /** Format: date-time */
+      createdAt: string;
+      questionCount: number;
+    };
+    ManagedEvent: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'CLUB' | 'WEEKLY' | 'HIRING';
+      /** Format: uuid */
+      workspaceId: string | null;
+      slug: string;
+      title: string;
+      description: string;
+      /** @enum {string} */
+      status: 'DRAFT' | 'AWAITING_PAYMENT' | 'PUBLISHED' | 'CANCELLED';
+      /** @enum {string|null} */
+      scoring: 'POINTS' | 'PENALTY' | null;
+      /** Format: date-time */
+      startsAt: string;
+      /** Format: date-time */
+      endsAt: string;
+      durationMinutes: number | null;
+      maxPeople: number | null;
+      usedFreeEvent: boolean;
+      registered: number;
+      questions: components['schemas']['EventQuestion'][];
+      checklist: components['schemas']['PublishCheck'][];
+      /** Format: date-time */
+      createdAt: string;
+    };
+    EventQuestion: {
+      /** Format: uuid */
+      questionId: string;
+      title: string;
+      /** @enum {string} */
+      type: 'CODING' | 'MCQ';
+      position: number;
+      points: number;
+      missing: string[];
+    };
+    PublishCheck: {
+      key: string;
+      label: string;
+      ok: boolean;
+    };
+    CreateEvent: {
+      title: string;
+      description?: string;
+      /** @enum {string} */
+      scoring?: 'POINTS' | 'PENALTY';
+      /** Format: date-time */
+      startsAt: string;
+      /** Format: date-time */
+      endsAt: string;
+      durationMinutes?: number;
+      maxPeople?: number;
+    };
+    UpdateEvent: {
+      title?: string;
+      description?: string;
+      /** @enum {string} */
+      scoring?: 'POINTS' | 'PENALTY';
+      /** Format: date-time */
+      startsAt?: string;
+      /** Format: date-time */
+      endsAt?: string;
+      durationMinutes?: number;
+      maxPeople?: number;
+    };
+    EventQuestions: {
+      /** Format: uuid */
+      questionId: string;
+      /** @default 100 */
+      points: number;
+    }[];
+    Quote: {
+      usesFreeEvent: boolean;
+      freeEventsLeft: number;
+      lines: {
+        label: string;
+        amountPaise: number;
+      }[];
+      totalPaise: number;
+      payable: boolean;
     };
   };
   responses: never;

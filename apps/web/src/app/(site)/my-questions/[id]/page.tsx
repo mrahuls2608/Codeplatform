@@ -25,9 +25,15 @@ export default async function EditQuestionPage({ params }: PageProps<'/my-questi
   }
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/my-questions" className="text-small">
-        ← {me.user.role === 'ADMIN' ? 'Platform questions' : 'My questions'}
-      </Link>
+      {question.workspaceId ? (
+        <Link href={`/w/${question.workspaceId}#questions`} className="text-small">
+          ← Account questions
+        </Link>
+      ) : (
+        <Link href="/my-questions" className="text-small">
+          ← {me.user.role === 'ADMIN' ? 'Platform questions' : 'My questions'}
+        </Link>
+      )}
       <h1 className="text-title font-semibold">{question.title}</h1>
       <QuestionEditor
         key={question.id}
