@@ -30,7 +30,13 @@ function Cell({ cell }: { cell: Row['questions'][number] | undefined }) {
 }
 
 /** Standings with one column per question (CON-10). */
-export function LeaderboardTable({ board, highlight }: { board: Leaderboard; highlight?: string }) {
+export function LeaderboardTable({
+  board,
+  highlight,
+}: {
+  board: Pick<Leaderboard, 'scoring' | 'questions' | 'items'> & { me?: Leaderboard['me'] };
+  highlight?: string;
+}) {
   const penalty = board.scoring === 'PENALTY';
   const row = (r: Row, mine: boolean) => {
     const cells = new Map(r.questions.map((c) => [c.position, c]));

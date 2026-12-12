@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/features/auth/current-user';
 import { authHref } from '@/features/auth/return-to';
 import { serverApi } from '@/features/auth/server-api';
+import { LeaderboardTable } from '@/features/contests/leaderboard-table';
 import { EventEditor } from '@/features/events/event-editor';
 import { eventStatusLabel, eventStatusTone } from '@/features/events/labels';
 import { ApiError } from '@/lib/api-client';
@@ -41,6 +42,14 @@ export default async function EventPage({ params }: PageProps<'/w/[id]/events/[e
       : Promise.resolve(null),
   ]);
 
+  const started = new Date(event.startsAt) <= new Date();
+  const results =
+    event.kind !== 'HIRING' && event.status === 'PUBLISHED' && started
+      ? await api.get('/api/v1/workspaces/{wid}/events/{id}/results', {
+          params: { wid: id, id: eventId },
+        })
+      : null;
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <Link href={`/w/${id}#events`} className="text-small">
@@ -62,6 +71,34 @@ export default async function EventPage({ params }: PageProps<'/w/[id]/events/[e
         available={questions}
         canEdit={canEdit}
         timeZone={me.user.timeZone}
+        started={started}
+        results={
+          results && (
+            <section aria-labelledby="results-title" className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="results-title" className="text-heading font-semibold">
+                  Results{' '}
+                  <span className="text-compact font-normal text-muted">
+                    {results.state === 'FINAL' ? 'Final' : 'Provisional'} · {results.total}{' '}
+                    {results.total === 1 ? 'person' : 'people'}
+                  </span>
+                </h2>
+                <a
+                  href={`/api/v1/workspaces/${id}/events/${eventId}/results.csv`}
+                  download
+                  className="text-compact font-medium"
+                >
+                  Download CSV
+                </a>
+              </div>
+              {results.total === 0 ? (
+                <p className="text-muted">No Submits yet.</p>
+              ) : (
+                <LeaderboardTable board={results} />
+              )}
+            </section>
+          )
+        }
       />
     </div>
   );

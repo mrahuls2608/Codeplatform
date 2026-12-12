@@ -11,6 +11,7 @@ import { TextArea } from '@/ui/text-area';
 import { TextInput } from '@/ui/text-input';
 import { useToast } from '@/ui/toast';
 import { formatPaise, kindNoun, type ManagedEvent, type Quote } from './labels';
+import { PublishedPanel } from './published-panel';
 import { fromLocalInput, toLocalInput } from './time';
 
 const api = createApiClient();
@@ -452,7 +453,13 @@ export function EventEditor({
   available,
   canEdit,
   timeZone,
+  started = false,
+  results,
 }: {
+  /** Has the event started? From the server clock. */
+  started?: boolean;
+  /** Shown under the editor once the contest has started (CON-11). */
+  results?: React.ReactNode;
   initial: ManagedEvent;
   initialQuote: Quote | null;
   workspaceId: string;
@@ -494,11 +501,32 @@ export function EventEditor({
 
   return (
     <div className="flex flex-col gap-6">
-      {event.status !== 'DRAFT' && (
-        <Notice tone={event.status === 'PUBLISHED' ? 'success' : 'info'} title="Locked">
-          A published {kindNoun(event.kind)} can’t be edited here.
+      {event.status === 'PUBLISHED' && (
+        <Notice tone="success" title="Published">
+          Its details and questions are locked. You can still move the end later
+          {started ? '' : `, or cancel it before it starts`}.
         </Notice>
       )}
+      {event.status === 'CANCELLED' && (
+        <Notice tone="danger" title="Cancelled">
+          This {kindNoun(event.kind)} won’t take place.
+        </Notice>
+      )}
+      {event.status === 'PUBLISHED' && canEdit && (
+        <section aria-labelledby="manage-title" className="flex flex-col gap-3">
+          <h2 id="manage-title" className="text-heading font-semibold">
+            Timing
+          </h2>
+          <PublishedPanel
+            event={event}
+            workspaceId={workspaceId}
+            timeZone={timeZone}
+            started={started}
+            onChanged={setEvent}
+          />
+        </section>
+      )}
+      {results}
       <section aria-labelledby="details-title" className="flex flex-col gap-3">
         <h2 id="details-title" className="text-heading font-semibold">
           Details

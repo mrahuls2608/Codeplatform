@@ -1462,7 +1462,7 @@ type FakeEvent = {
   workspace: FakeWorkspace;
   title: string;
   description: string;
-  status: 'DRAFT' | 'PUBLISHED';
+  status: 'DRAFT' | 'PUBLISHED' | 'CANCELLED';
   scoring: 'POINTS' | 'PENALTY' | null;
   startsAt: string;
   endsAt: string;
@@ -1760,7 +1760,7 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
     }
   }
   const m =
-    /^\/api\/v1\/workspaces\/([^/]+)\/events(?:\/([^/]+))?(?:\/(questions|quote|publish))?$/.exec(
+    /^\/api\/v1\/workspaces\/([^/]+)\/events(?:\/([^/]+))?(?:\/(questions|quote|publish|extend|cancel|results|results\.csv))?$/.exec(
       path,
     );
   if (!m) return false;
@@ -1814,6 +1814,71 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
   if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such contest.'), true);
   if (req.method === 'GET' && !m[3]) return (send(res, 200, toManagedEvent(e)), true);
   if (req.method === 'GET' && m[3] === 'quote') return (send(res, 200, quoteOf(e)), true);
+  if (m[3] === 'results' || m[3] === 'results.csv') {
+    if (Date.now() < Date.parse(e.startsAt))
+      return (fail(res, 409, 'EVENT_NOT_STARTED', 'Results appear once the contest starts.'), true);
+    const rows = seededBoards.get(e.id.slice(0, 8)) ?? [];
+    if (m[3] === 'results.csv') {
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="results-${e.id.slice(0, 8)}.csv"`,
+      });
+      res.end(
+        [
+          'rank,username,points',
+          ...rows.map((r, i) => `${r.rank ?? i + 1},${r.username},${r.points}`),
+        ].join('\r\n') + '\r\n',
+      );
+      return true;
+    }
+    return (
+      send(res, 200, {
+        state: 'PROVISIONAL',
+        pending: 0,
+        scoring: e.scoring ?? 'POINTS',
+        questions: e.questions.map((x, i) => ({
+          position: i + 1,
+          title: accountQuestions.find((q) => q.id === x.questionId)!.title,
+          points: x.points,
+        })),
+        items: rows.map((r, i) => ({
+          rank: r.rank ?? i + 1,
+          username: r.username,
+          solved: r.solved,
+          points: r.points,
+          penalty: null,
+          lastSolvedSeconds: r.lastSolvedSeconds,
+          questions: r.questions,
+        })),
+        total: rows.length,
+      }),
+      true
+    );
+  }
+  if (req.method === 'POST' && m[3] === 'extend' && e.status === 'PUBLISHED') {
+    const endsAt = str((await readBody(req)).endsAt);
+    if (Date.parse(endsAt) <= Date.parse(e.endsAt))
+      return (
+        fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+          fields: { endsAt: 'Choose a time after the current end.' },
+        }),
+        true
+      );
+    e.endsAt = endsAt;
+    return (send(res, 200, toManagedEvent(e)), true);
+  }
+  if (req.method === 'POST' && m[3] === 'cancel' && e.status === 'PUBLISHED') {
+    if (Date.now() >= Date.parse(e.startsAt))
+      return (
+        fail(res, 409, 'EVENT_LOCKED', 'A contest can’t be cancelled once it has started.'),
+        true
+      );
+    registeredIn(e).clear();
+    if (e.usedFreeEvent) w.freeEventsUsed = Math.max(0, (w.freeEventsUsed ?? 1) - 1);
+    e.usedFreeEvent = false;
+    e.status = 'CANCELLED';
+    return (send(res, 200, toManagedEvent(e)), true);
+  }
   if (e.status !== 'DRAFT')
     return (fail(res, 409, 'EVENT_LOCKED', 'Published contests can’t be changed here.'), true);
   if (req.method === 'PATCH') {

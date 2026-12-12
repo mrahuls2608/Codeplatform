@@ -78,7 +78,7 @@ test.describe('contest drafts (CON-1 to CON-4, BILL-1)', () => {
 
     await page.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByText('Published', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('A published contest can’t be edited here.')).toBeVisible();
+    await expect(page.getByText('Its details and questions are locked.', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save details' })).toHaveCount(0);
 
     await page.getByRole('link', { name: '← Byte Club' }).click();
@@ -121,5 +121,85 @@ test.describe('contest drafts (CON-1 to CON-4, BILL-1)', () => {
     await page.getByRole('button', { name: 'Delete draft' }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${wid}#events$`));
     await expect(page.getByText('No hiring tests yet.')).toBeVisible();
+  });
+});
+
+test.describe('after publishing: timing, cancelling and results (CON-5, CON-6, CON-11)', () => {
+  async function publishedDraft(page: Page) {
+    const wid = await account(page, 'CONTEST');
+    await question(page, wid, 'Two sums');
+    await page.reload();
+    const events = page.getByRole('region', { name: 'Contests' });
+    await events.getByLabel('Title').fill('Autumn cup');
+    await events.getByRole('button', { name: 'Start a contest' }).click();
+    await page.getByRole('button', { name: '+ Two sums' }).click();
+    await page.getByRole('button', { name: 'Save questions' }).click();
+    await expect(page.getByText('Questions saved').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByRole('heading', { name: 'Timing' })).toBeVisible();
+    return { wid, url: page.url() };
+  }
+
+  test('move the end later, then cancel and get the free contest back', async ({ page }) => {
+    const { wid } = await publishedDraft(page);
+    const end = page.getByLabel('New end');
+    const value = await end.inputValue();
+    // Shift the typed wall-clock time; arithmetic in UTC keeps it zone-free.
+    const shift = (minutes: number) =>
+      new Date(Date.parse(`${value}:00Z`) + minutes * 60_000).toISOString().slice(0, 16);
+    await end.fill(shift(-60));
+    await page.getByRole('button', { name: 'Move the end' }).click();
+    await expect(page.getByText('Choose a time after the current end.')).toBeVisible();
+
+    await end.fill(shift(24 * 60));
+    await page.getByRole('button', { name: 'Move the end' }).click();
+    await expect(page.getByText('End time moved').first()).toBeVisible();
+    await axe(page);
+
+    await page.getByRole('button', { name: 'Cancel contest' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Cancel this contest?' });
+    await expect(dialog.getByText('0 registered people lose their place.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel contest' }).click();
+    await expect(page.getByText('This contest won’t take place.')).toBeVisible();
+    await page.goto(`/w/${wid}`);
+    await expect(page.getByText('3 of 3')).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+  });
+
+  test('once started: no cancelling, results with a CSV download', async ({ page }) => {
+    const { url } = await publishedDraft(page);
+    const id = url.split('/events/')[1]!;
+    await page.request.post(`${fake}/__fake/shift-event`, {
+      data: {
+        slug: id.slice(0, 8),
+        startsAt: new Date(Date.now() - 60_000).toISOString(),
+        endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+    await page.request.post(`${fake}/__fake/leaderboard`, {
+      data: {
+        slug: id.slice(0, 8),
+        rows: [
+          {
+            username: 'ravi',
+            solved: 1,
+            points: 100,
+            penalty: 0,
+            lastSolvedSeconds: 300,
+            questions: [{ position: 1, solvedSeconds: 300, wrongAttempts: 0, pending: false }],
+          },
+        ],
+      },
+    });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Cancel contest' })).toHaveCount(0);
+    const results = page.getByRole('region', { name: /Results/ });
+    await expect(results.getByText('Provisional · 1 person')).toBeVisible();
+    await expect(results.getByRole('row').nth(1)).toContainText('ravi');
+    const download = page.waitForEvent('download');
+    await results.getByRole('link', { name: 'Download CSV' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^results-[0-9a-f]{8}\.csv$/);
+    await axe(page);
   });
 });
