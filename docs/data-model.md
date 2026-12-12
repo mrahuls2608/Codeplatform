@@ -486,8 +486,10 @@ CREATE TABLE orders (
   amount_paise        integer NOT NULL CHECK (amount_paise > 0),
   provider_order_id   text UNIQUE,
   provider_payment_id text UNIQUE,
+  applied             boolean,          -- false: paid after the event changed; refund it
   created_at          timestamptz NOT NULL DEFAULT now(),
   paid_at             timestamptz,
+  refunded_at         timestamptz,
   CHECK (status NOT IN ('PAID','REFUNDED') OR provider_payment_id IS NOT NULL)
 );
 CREATE UNIQUE INDEX orders_open_key ON orders (event_id) WHERE status = 'CREATED';

@@ -8,6 +8,18 @@ import {
   resolveReportBodySchema,
   roomSchema,
 } from './chat.js';
+import {
+  adminOrderListSchema,
+  adminOrderQuerySchema,
+  checkoutSchema,
+  createOrderBodySchema,
+  orderListSchema,
+  orderSchema,
+  priceListSchema,
+  priceSchema,
+  refundBodySchema,
+  setPriceBodySchema,
+} from './billing.js';
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import {
@@ -1552,6 +1564,146 @@ export function buildOpenApiDocument() {
       403: error('NOT_ALLOWED: signed in with another email'),
       404: error('NOT_FOUND'),
       409: error('ATTEMPT_FINISHED; EVENT_NOT_STARTED; EVENT_LOCKED: closed'),
+    },
+  });
+
+  // Billing (docs/api-spec.md, section 12).
+  const orderParams = z.object({ wid: z.uuid(), orderId: z.uuid() });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/workspaces/{wid}/events/{id}/orders',
+    tags: ['Billing'],
+    summary:
+      'Owner: price a draft to publish, or more places, and open a Razorpay order (BILL-2, BILL-3)',
+    security: signedIn,
+    request: {
+      params: z.object({ wid: z.uuid(), id: z.uuid() }),
+      body: { content: json(createOrderBodySchema) },
+    },
+    responses: {
+      200: {
+        description: 'Nothing to pay: places within the 30 included were added',
+        content: json(checkoutSchema),
+      },
+      201: {
+        description: 'The order and what Razorpay Checkout needs',
+        content: json(checkoutSchema),
+      },
+      400: error('VALIDATION_FAILED: maxPeople not above the current places'),
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not the owner; account not active; nothing to pay'),
+      404: error('NOT_FOUND'),
+      409: error('NOT_READY_TO_PUBLISH; EVENT_LOCKED; EVENT_ENDED; PAID_EVENTS_OFF'),
+      503: error('PAYMENTS_UNAVAILABLE: Razorpay did not answer'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/orders',
+    tags: ['Billing'],
+    summary: 'Owner: payments and receipts, and free events left (BILL-5)',
+    security: signedIn,
+    request: { params: z.object({ wid: z.uuid() }) },
+    responses: {
+      200: {
+        description: 'Paid and refunded orders, newest first',
+        content: json(orderListSchema),
+      },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not the owner'),
+      404: error('NOT_FOUND'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/workspaces/{wid}/orders/{orderId}',
+    tags: ['Billing'],
+    summary: 'Owner: one order; an unpaid one is checked with Razorpay first',
+    security: signedIn,
+    request: { params: orderParams },
+    responses: {
+      200: { description: 'The order', content: json(orderSchema) },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not the owner'),
+      404: error('NOT_FOUND'),
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/workspaces/{wid}/orders/{orderId}',
+    tags: ['Billing'],
+    summary: 'Owner: cancel an unpaid order',
+    security: signedIn,
+    request: { params: orderParams },
+    responses: {
+      204: { description: 'Cancelled' },
+      401: error('NOT_SIGNED_IN'),
+      403: error('NOT_ALLOWED: not the owner'),
+      404: error('NOT_FOUND'),
+      409: error('ALREADY_DECIDED: already paid or closed'),
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/webhooks/razorpay',
+    tags: ['Billing'],
+    summary:
+      'Razorpay only: payment and refund events, checked by X-Razorpay-Signature over the raw body',
+    responses: {
+      200: { description: 'Handled, or seen before' },
+      403: error('NOT_ALLOWED: bad signature'),
+      404: error('NOT_FOUND: payments are off'),
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/prices',
+    tags: ['Billing'],
+    summary: 'Admin: current prices (BILL-4)',
+    security: signedIn,
+    responses: { 200: { description: 'Prices', content: json(priceListSchema) }, ...adminErrors },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/v1/admin/prices/{workspaceType}',
+    tags: ['Billing'],
+    summary: 'Admin: set the prices for contest or company accounts, in paise',
+    security: signedIn,
+    request: {
+      params: z.object({ workspaceType: z.enum(['CONTEST', 'COMPANY']) }),
+      body: { content: json(setPriceBodySchema) },
+    },
+    responses: {
+      200: { description: 'Saved', content: json(priceSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...adminErrors,
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/orders',
+    tags: ['Billing'],
+    summary: 'Admin: the latest 200 orders',
+    security: signedIn,
+    request: { query: adminOrderQuerySchema },
+    responses: {
+      200: { description: 'Orders', content: json(adminOrderListSchema) },
+      ...adminErrors,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/admin/orders/{id}/refund',
+    tags: ['Billing'],
+    summary: 'Admin: refund a paid order in full, with a reason in the audit log',
+    security: signedIn,
+    request: { params: z.object({ id: z.uuid() }), body: { content: json(refundBodySchema) } },
+    responses: {
+      200: { description: 'Refunded', content: json(orderSchema) },
+      400: error('VALIDATION_FAILED'),
+      ...adminErrors,
+      409: error('ALREADY_DECIDED: not paid; PAID_EVENTS_OFF'),
+      503: error('PAYMENTS_UNAVAILABLE'),
     },
   });
 

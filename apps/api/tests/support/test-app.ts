@@ -7,6 +7,7 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { createMemoryMailer } from '../../src/email/mailer.js';
 import { createLogger } from '../../src/logger.js';
 import type { OAuthProviders } from '../../src/modules/auth/index.js';
+import type { PaymentGateway } from '../../src/modules/billing/index.js';
 
 export const testOrigin = 'http://localhost:3000';
 export const silentLogger = createLogger({ logLevel: 'silent', env: 'test' });
@@ -45,7 +46,11 @@ export function useOwnTestDatabase(): DatabaseHandle {
 
 /** The real app wired to the test database. */
 export function useTestApp(
-  options: { oauthProviders?: OAuthProviders; ownDatabase?: boolean } = {},
+  options: {
+    oauthProviders?: OAuthProviders;
+    ownDatabase?: boolean;
+    payments?: PaymentGateway;
+  } = {},
 ) {
   const database = options.ownDatabase ? useOwnTestDatabase() : useTestDatabase();
   const mailer = createMemoryMailer();
@@ -55,6 +60,7 @@ export function useTestApp(
     logger: silentLogger,
     mailer,
     oauthProviders: options.oauthProviders ?? {},
+    payments: options.payments,
   });
   return { app, database, mailer };
 }

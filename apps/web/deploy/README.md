@@ -110,6 +110,18 @@ _GitHub_ (your profile → **Settings → Developer settings → OAuth Apps → 
 
 If the API is already running, rerun the latest `API` workflow on `main` so it starts again with the new settings (a plain restart keeps the old ones). Each environment (staging, production) needs its own apps, because the callback address must match exactly.
 
+**4d. Razorpay payments (optional).** Without these, only events within the free allowance publish. Use **Test Mode** keys on staging; live keys need Razorpay's business verification.
+
+1. [Razorpay Dashboard](https://dashboard.razorpay.com/) → **Account & Settings → API Keys** → **Generate Key**. Copy the key ID and secret into `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+2. **Account & Settings → Payment capture**: set **Automatic capture**, so a paid order is applied straight away.
+3. **Account & Settings → Webhooks → Add New Webhook**:
+   - URL: `https://staging.example.com/api/v1/webhooks/razorpay`
+   - Secret: a long random value (`openssl rand -hex 32`); put the same value in `RAZORPAY_WEBHOOK_SECRET`.
+   - Active events: `payment.captured`, `order.paid` and `refund.processed`.
+4. Restart the API as above, then sign in as an admin and set the prices on **Admin → Prices**. Until prices are set, paid events stay off.
+
+If a webhook is missed, the scheduled tasks ask Razorpay about unpaid orders every five minutes, and the checkout page asks once the person has paid. Refunds are made by an admin on **Admin → Payments**; cancelling a paid event doesn't refund it by itself.
+
 **5. GitHub settings** (Settings → Secrets and variables → Actions):
 
 | Kind     | Name                  | Value                                               |

@@ -93,6 +93,25 @@ describe('loadConfig', () => {
     expect(run).not.toThrow('g-secret-value');
   });
 
+  test('turns on Razorpay only with all three settings', () => {
+    expect(loadConfig(valid).razorpay).toBeUndefined();
+    const on = loadConfig({
+      ...valid,
+      RAZORPAY_KEY_ID: 'rzp_test_1',
+      RAZORPAY_KEY_SECRET: 'key-secret-value',
+      RAZORPAY_WEBHOOK_SECRET: 'hook-secret-value',
+    });
+    expect(on.razorpay).toEqual({
+      keyId: 'rzp_test_1',
+      keySecret: 'key-secret-value',
+      webhookSecret: 'hook-secret-value',
+      apiUrl: 'https://api.razorpay.com',
+    });
+    const run = () => loadConfig({ ...valid, RAZORPAY_KEY_ID: 'rzp_test_1' });
+    expect(run).toThrow('RAZORPAY_KEY_SECRET: set it too');
+    expect(run).toThrow('RAZORPAY_WEBHOOK_SECRET: set it too');
+  });
+
   test('reads the alert address and whether backups run', () => {
     const config = loadConfig({
       ...valid,

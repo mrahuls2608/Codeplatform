@@ -15,6 +15,11 @@ import { eventRoutes, weeklyRoutes } from './modules/events/index.js';
 import { ratingRoutes } from './modules/ratings/index.js';
 import { ChatHub, chatRoutes } from './modules/chat/index.js';
 import { hiringRoutes } from './modules/hiring/index.js';
+import {
+  billingRoutes,
+  razorpayWebhookRoute,
+  type PaymentGateway,
+} from './modules/billing/index.js';
 import { contestRoutes } from './modules/contests/index.js';
 import { workspaceRoutes } from './modules/workspaces/index.js';
 import { adminRoutes } from './modules/admin/index.js';
@@ -28,7 +33,7 @@ import { judgeRoutes, operationsRoutes, submissionRoutes } from './modules/submi
 export const apiBasePath = '/api/v1';
 
 /** Paths called by servers rather than browsers; they bring their own credentials. */
-const serverToServerPrefixes = ['/internal/'] as const;
+const serverToServerPrefixes = ['/internal/', '/webhooks/'] as const;
 
 export type AppDependencies = {
   config: Pick<Config, 'appOrigin' | 'trustProxy'> & Partial<Pick<Config, 'backupsEnabled'>>;
@@ -39,6 +44,8 @@ export type AppDependencies = {
   oauthProviders: OAuthProviders;
   /** Open chat streams; tests pass their own to control the timers. */
   chatHub?: ChatHub;
+  /** Razorpay, when its keys are set; without it only free events publish. */
+  payments?: PaymentGateway | undefined;
 };
 
 /**
@@ -52,7 +59,9 @@ export function createApp({
   mailer,
   oauthProviders,
   chatHub = new ChatHub(),
+  payments,
 }: AppDependencies): Express {
+  const billing = { db: database.db, gateway: payments, logger };
   const app = express();
   // The server closes open chat streams on shutdown.
   app.locals.chatHub = chatHub;
@@ -99,6 +108,8 @@ export function createApp({
   const api = express.Router();
   // Judges bring their own token and poll often, so they skip sessions and per-person limits.
   api.use('/internal/judge', judgeRoutes({ db: database.db }));
+  // Signed by Razorpay over the exact bytes, so it reads the body itself.
+  api.use(razorpayWebhookRoute(billing));
   api.use(express.json({ limit: '100kb', strict: true }));
   api.use(cookieParser());
   api.use(
@@ -138,6 +149,7 @@ export function createApp({
   api.use(chatRoutes({ db: database.db, hub: chatHub }));
   api.use(workspaceRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
   api.use(hiringRoutes({ db: database.db, mailer, appOrigin: config.appOrigin }));
+  api.use(billingRoutes(billing));
   api.use(adminRoutes({ db: database.db }));
   api.use(notFoundHandler);
   app.use(apiBasePath, api);

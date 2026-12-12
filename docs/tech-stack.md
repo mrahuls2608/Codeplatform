@@ -58,7 +58,6 @@ Checked in phase 0: `typescript-eslint` 8.75 supports TypeScript below 6.1, so e
 | `tldts` | 7.6.6 | Finds the main domain of an email |
 | `multer`, `yauzl` | 2.5.0, 3.4.0 | Uploads and safe ZIP reading |
 | `nodemailer` | 10.6.4 | Email through SMTP |
-| `razorpay` | 2.9.8 | Orders and payment checks |
 | `@asteasolutions/zod-to-openapi` | 9.1.0 | OpenAPI file |
 | `pino` | 10.4.0 | JSON logs |
 
@@ -110,7 +109,7 @@ Confirm on the real server that every toolchain and `isolate` work on Arm. This 
 | `SMTP_URL`, `EMAIL_FROM` | API | Sending email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | Google sign-in |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | API | GitHub sign-in |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | API | Payments |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | API, Tasks | Payments; all three or none. Razorpay's REST API is called with `fetch`, so there is no SDK |
 | `BACKUP_RUNNER_URL`, `BACKUP_RUNNER_KEY` | Tasks | Hosted code runner; leave empty to turn it off |
 | `JUDGE_ID`, `JUDGE_TOKEN`, `JUDGE_SLOTS` | Judge | Identity and capacity |
 | `LOG_LEVEL` | All | `info` by default |

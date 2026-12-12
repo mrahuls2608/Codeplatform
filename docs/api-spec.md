@@ -312,11 +312,18 @@ Access: question rooms are open to signed-in users except while that question is
 
 | Method and path | Who | What it does |
 | --- | --- | --- |
-| `POST /workspaces/:wid/events/:id/orders` | Owner | `{ kind, maxPeople }` → Razorpay order details |
-| `GET /workspaces/:wid/orders` | Owner | Payments and receipts |
-| `GET /workspaces/:wid/orders/:orderId` | Owner | Status, for polling |
+| `POST /workspaces/:wid/events/:id/orders` | Owner | `{ kind: PUBLISH }` for a draft over the allowance, or `{ kind: MORE_PLACES, maxPeople }` for a published event → `201 { order, checkout }` with what Razorpay Checkout needs. Places still within the 30 included are added at once: `200 { order: null, checkout: null }` |
+| `GET /workspaces/:wid/orders` | Owner | Paid and refunded orders (receipts), newest first, and free events left |
+| `GET /workspaces/:wid/orders/:orderId` | Owner | Status, for polling; an unpaid order is checked with Razorpay first |
 | `DELETE /workspaces/:wid/orders/:orderId` | Owner | Cancels an unpaid order |
-| `POST /webhooks/razorpay` | Razorpay | Checked by signature on the raw body |
+| `POST /webhooks/razorpay` | Razorpay | Checked by `X-Razorpay-Signature` over the raw body; each `X-Razorpay-Event-Id` is handled once. `payment.captured` and `order.paid` apply the order; `refund.processed` marks it refunded |
+
+Rules:
+
+- An order is priced when it is made and lasts an hour. Changing the draft, or ordering again, closes the open order.
+- A payment applies the order: `PUBLISH` publishes the draft, `MORE_PLACES` raises the places. If the event changed or closed in the meantime, the money is kept as paid with `applied: false`, and an admin refunds it from the audit log entry `billing.unapplied-payment`.
+- A draft with a payment can't be deleted until it is refunded.
+- `503 PAYMENTS_UNAVAILABLE` means Razorpay didn't answer; nothing was charged.
 
 ## 13. Reviewers and admins
 
@@ -348,7 +355,9 @@ Access: question rooms are open to signed-in users except while that question is
 | `GET /admin/chat-reports` | Admin | Open reports |
 | `POST /admin/chat-reports/:id/resolve` | Admin | `{ deleteMessage, muteUntil?, reason }` |
 | `GET /admin/prices` | Admin | Current prices |
-| `PUT /admin/prices/:workspaceType` | Admin | Sets prices |
+| `PUT /admin/prices/:workspaceType` | Admin | `{ basePaise, extraQuestionPaise, extraPersonPaise, reason }` |
+| `GET /admin/orders` | Admin | `?status=`, latest 200 |
+| `POST /admin/orders/:id/refund` | Admin | Refunds a paid order in full; `{ reason }` |
 | `GET /admin/system` | Admin | Judges, queue, errors, backup switch |
 | `PATCH /admin/system` | Admin | Turns a judge or the hosted backup on or off |
 | `GET /admin/audit-log` | Admin | `?actorId=&targetId=&action=&before=`, newest first, 50 a page |
@@ -398,3 +407,4 @@ The last three need the lease token. An old token gets 409 `LEASE_LOST`.
 | 413 | `TOO_LARGE` |
 | 429 | `TOO_MANY_REQUESTS`, with a `Retry-After` header |
 | 500 | `INTERNAL`, with the request ID and no other detail |
+| 503 | `PAYMENTS_UNAVAILABLE` |

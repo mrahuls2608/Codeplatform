@@ -79,6 +79,15 @@ const table: Record<string, Who> = {
   'DELETE /api/v1/workspaces/:wid/events/:id/candidates/:attemptId': 'user',
   'GET /api/v1/hiring-invites/:token': 'user',
   'POST /api/v1/hiring-invites/:token/start': 'user',
+  'POST /api/v1/workspaces/:wid/events/:id/orders': 'user',
+  'GET /api/v1/workspaces/:wid/orders': 'user',
+  'GET /api/v1/workspaces/:wid/orders/:orderId': 'user',
+  'DELETE /api/v1/workspaces/:wid/orders/:orderId': 'user',
+  'POST /api/v1/webhooks/razorpay': 'public',
+  'GET /api/v1/admin/prices': 'admin',
+  'PUT /api/v1/admin/prices/:workspaceType': 'admin',
+  'GET /api/v1/admin/orders': 'admin',
+  'POST /api/v1/admin/orders/:id/refund': 'admin',
   'GET /api/v1/contests': 'public',
   'GET /api/v1/contests/:slug': 'public',
   'POST /api/v1/contests/:slug/registration': 'user',
@@ -234,6 +243,8 @@ describe('permission table', () => {
       .replace(':userId', randomUUID())
       .replace(':inviteId', randomUUID())
       .replace(':attemptId', randomUUID())
+      .replace(':orderId', randomUUID())
+      .replace(':workspaceType', 'CONTEST')
       .replace(':token', 'x'.repeat(43))
       .replace(':room', 'question-no-such-question');
 

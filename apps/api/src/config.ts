@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RazorpaySettings } from './modules/billing/gateway.js';
 
 const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
@@ -24,6 +25,11 @@ const configSchema = z.object({
   /** GitHub sign-in. Set both or neither; without them the button is hidden. */
   GITHUB_CLIENT_ID: blankAsMissing(z.string().trim().min(1).max(300)),
   GITHUB_CLIENT_SECRET: blankAsMissing(z.string().trim().min(1).max(300)),
+  /** Razorpay (BILL-2). Set all three or none; without them only free events publish. */
+  RAZORPAY_KEY_ID: blankAsMissing(z.string().trim().min(1).max(100)),
+  RAZORPAY_KEY_SECRET: blankAsMissing(z.string().trim().min(1).max(200)),
+  RAZORPAY_WEBHOOK_SECRET: blankAsMissing(z.string().trim().min(1).max(200)),
+  RAZORPAY_API_URL: z.url({ protocol: /^https?$/ }).default('https://api.razorpay.com'),
   /** Who gets alert emails: slow queue, no judge, old backups, full disk. Empty: alerts are only logged. */
   ALERT_EMAIL: blankAsMissing(z.email({ error: 'Use an email address' })),
   /** Hosted code runner (Judge0 API) for practice and mock jobs when no judge of ours is seen. Empty: off. */
@@ -67,6 +73,8 @@ export type Config = Readonly<{
   emailFrom: string;
   /** Only the providers whose ID and secret are both set. */
   oauth: Readonly<{ google: OAuthClient | undefined; github: OAuthClient | undefined }>;
+  /** Set only when all three Razorpay settings are. */
+  razorpay: RazorpaySettings | undefined;
 }>;
 
 export type OAuthClient = Readonly<{ clientId: string; clientSecret: string }>;
@@ -104,6 +112,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       problems.push(`  - ${s[id] ? secret : id}: set it too, or remove ${s[id] ? id : secret}`);
     }
   }
+  const razorpay = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'] as const;
+  const razorpaySet = razorpay.filter((name) => s[name]);
+  if (razorpaySet.length > 0 && razorpaySet.length < razorpay.length) {
+    for (const name of razorpay.filter((n) => !s[n])) {
+      problems.push(`  - ${name}: set it too, or remove the other Razorpay settings`);
+    }
+  }
   if (problems.length > 0) {
     throw new ConfigError(
       `Settings are missing or wrong:\n${problems.join('\n')}\nSee .env.example.`,
@@ -134,5 +149,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       google: client(s.GOOGLE_CLIENT_ID, s.GOOGLE_CLIENT_SECRET),
       github: client(s.GITHUB_CLIENT_ID, s.GITHUB_CLIENT_SECRET),
     }),
+    razorpay:
+      s.RAZORPAY_KEY_ID && s.RAZORPAY_KEY_SECRET && s.RAZORPAY_WEBHOOK_SECRET
+        ? Object.freeze({
+            keyId: s.RAZORPAY_KEY_ID,
+            keySecret: s.RAZORPAY_KEY_SECRET,
+            webhookSecret: s.RAZORPAY_WEBHOOK_SECRET,
+            apiUrl: s.RAZORPAY_API_URL.replace(/\/$/, ''),
+          })
+        : undefined,
   });
 }

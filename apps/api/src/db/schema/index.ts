@@ -10,3 +10,4 @@ export * from './workspaces.js';
 export * from './events.js';
 export * from './chat.js';
 export * from './hiring.js';
+export * from './billing.js';

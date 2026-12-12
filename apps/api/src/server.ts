@@ -3,6 +3,7 @@ import { ConfigError, loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
 import { createSmtpMailer } from './email/mailer.js';
 import { createProviders } from './modules/auth/index.js';
+import { razorpayGateway } from './modules/billing/index.js';
 import { createLogger } from './logger.js';
 
 const shutdownGraceMs = 10_000;
@@ -24,7 +25,9 @@ function start(): void {
   const mailer = createSmtpMailer({ url: config.smtpUrl, from: config.emailFrom });
   const oauthProviders = createProviders(config.oauth);
   logger.info({ providers: Object.keys(oauthProviders) }, 'Sign-in providers');
-  const app = createApp({ config, database, logger, mailer, oauthProviders });
+  const payments = config.razorpay ? razorpayGateway(config.razorpay) : undefined;
+  logger.info({ payments: payments !== undefined }, 'Payments');
+  const app = createApp({ config, database, logger, mailer, oauthProviders, payments });
 
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port, env: config.env }, 'API listening');

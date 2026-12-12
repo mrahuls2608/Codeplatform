@@ -11,6 +11,7 @@ import {
   deleteOldOAuthSignups,
 } from './modules/auth/index.js';
 import { deleteOldCandidates } from './modules/hiring/index.js';
+import { razorpayGateway, settleOpenOrders, type PaymentGateway } from './modules/billing/index.js';
 import { findProblems, finishExpiredAttempts, sendAlerts } from './modules/ops/index.js';
 import {
   failExhaustedJobs,
@@ -27,6 +28,8 @@ export type TaskContext = {
   backupsEnabled: boolean;
   /** Set when BACKUP_RUNNER_URL is. */
   hostedRunner?: HostedRunner;
+  /** Set when the Razorpay settings are. */
+  payments?: PaymentGateway;
 };
 
 export type ScheduledTask = {
@@ -44,6 +47,14 @@ export const scheduledTasks: readonly ScheduledTask[] = [
     run: async ({ db }, logger) => {
       const finished = await finishExpiredAttempts(db);
       if (finished > 0) logger.info({ finished }, 'Finished tests whose time ran out');
+    },
+  },
+  {
+    name: 'settle-open-orders',
+    everyMs: 5 * 60 * 1000,
+    run: async ({ db }, logger, context) => {
+      const closed = await settleOpenOrders({ db, gateway: context.payments, logger });
+      if (closed > 0) logger.info({ closed }, 'Closed unpaid orders past their time');
     },
   },
   {
@@ -184,6 +195,7 @@ function start(): void {
       alertEmail: config.alertEmail,
       mailer: createSmtpMailer({ url: config.smtpUrl, from: config.emailFrom }),
     }),
+    ...(config.razorpay && { payments: razorpayGateway(config.razorpay) }),
     ...(config.backupRunner && {
       hostedRunner: judge0Runner({
         url: config.backupRunner.url,

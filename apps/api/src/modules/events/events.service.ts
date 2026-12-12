@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { EVENT_LIMITS, type ManagedEvent, type Quote } from '../../contracts/events.js';
 import { FREE_EVENTS } from '../../contracts/workspaces.js';
 import { withTransaction, type Database, type Transaction } from '../../db/client.js';
@@ -7,6 +7,7 @@ import {
   attempts,
   eventQuestions,
   events,
+  orders,
   prices,
   questions,
   workspaces,
@@ -45,6 +46,14 @@ export async function access(db: Db, user: SessionUser, workspaceId: string, edi
     throw new AppError('NOT_ALLOWED', 'Viewers can look but not change anything.');
   }
   return found;
+}
+
+/** Unpaid orders stop working when the event they priced changes (BILL-2). */
+export async function closeOpenOrders(tx: Db, eventId: string) {
+  await tx
+    .update(orders)
+    .set({ status: 'EXPIRED' })
+    .where(and(eq(orders.eventId, eventId), eq(orders.status, 'CREATED')));
 }
 
 /** Events of one account, or the weekly contests. */
@@ -297,6 +306,8 @@ export async function updateEvent(
     const problem = timesProblem(startsAt, endsAt);
     if (problem) throw invalid(problem);
     const hiring = event.kind === 'HIRING';
+    // A changed event needs a new price (BILL-2).
+    await closeOpenOrders(tx, id);
     const [row] = await tx
       .update(events)
       .set({
@@ -333,6 +344,14 @@ export async function deleteEvent(
   await withTransaction(db, async (tx) => {
     await access(tx, user, workspaceId, true);
     draftOnly(await loadEvent(tx, workspaceId, id, true));
+    const paid = await tx.$count(orders, and(eq(orders.eventId, id), isNotNull(orders.paidAt)));
+    if (paid > 0) {
+      throw new AppError(
+        'EVENT_LOCKED',
+        'A payment was made for this draft. Ask us to refund it before deleting.',
+      );
+    }
+    await tx.delete(orders).where(eq(orders.eventId, id));
     await tx.delete(events).where(eq(events.id, id));
   });
 }
@@ -378,6 +397,7 @@ export async function setEventQuestions(
     if (event.kind !== 'HIRING' && own.some((q) => q.type !== 'CODING')) {
       throw invalid({ questions: 'Contests use coding questions only.' });
     }
+    await closeOpenOrders(tx, id);
     await tx.delete(eventQuestions).where(eq(eventQuestions.eventId, id));
     if (items.length > 0) {
       await tx.insert(eventQuestions).values(
