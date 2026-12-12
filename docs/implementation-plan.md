@@ -136,6 +136,8 @@ Starting with the beta matters. It tests the judge and questions with real peopl
 
 **Done when:** every CHAT criterion passes. **This is the public beta.**
 
+✅ Phase 6 is built (6.1–6.3). A chat tab on every published coding question, one room per contest for registered people and organizers, live updates by Server-Sent Events, organizer announcements while a contest runs, delete, report, and an admin page that resolves reports with a delete and a mute.
+
 ### Phase 7: Hiring tests
 
 | Task | Size | Covers |

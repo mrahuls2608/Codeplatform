@@ -7,6 +7,7 @@ import { serverApi } from '@/features/auth/server-api';
 import { phaseLabel, phaseTone, placesText, scoringLabel } from '@/features/contests/labels';
 import { LiveCountdown } from '@/features/contests/live-countdown';
 import { RegistrationButton } from '@/features/contests/registration-button';
+import { ChatPanel } from '@/features/chat/chat-panel';
 import { Statement } from '@/features/questions/statement';
 import { ApiError } from '@/lib/api-client';
 import { Badge } from '@/ui/badge';
@@ -171,6 +172,15 @@ export default async function ContestPage({ params }: PageProps<'/contests/[slug
           </p>
         )}
       </section>
+
+      {me && (registered || contest.organizer) && !contest.cancelled && (
+        <section aria-labelledby="chat-title" className="flex flex-col gap-2">
+          <h2 id="chat-title" className="text-heading font-semibold">
+            Chat
+          </h2>
+          <ChatPanel room={`contest-${slug}`} timeZone={timeZone} />
+        </section>
+      )}
     </div>
   );
 }

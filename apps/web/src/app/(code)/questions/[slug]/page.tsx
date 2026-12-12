@@ -3,7 +3,9 @@ import { notFound } from 'next/navigation';
 import { getCurrentUser } from '@/features/auth/current-user';
 import { authHref } from '@/features/auth/return-to';
 import { serverApi } from '@/features/auth/server-api';
+import { ChatPanel } from '@/features/chat/chat-panel';
 import { Workspace } from '@/features/questions/workspace';
+import Link from 'next/link';
 import { ApiError } from '@/lib/api-client';
 
 async function load(slug: string) {
@@ -30,6 +32,16 @@ export default async function QuestionPage({ params }: PageProps<'/questions/[sl
       question={question}
       userId={me?.user.id ?? null}
       signInHref={authHref('/signin', `/questions/${slug}`)}
+      chat={
+        me ? (
+          <ChatPanel room={`question-${slug}`} timeZone={me.user.timeZone} />
+        ) : (
+          <p className="text-muted">
+            <Link href={authHref('/signin', `/questions/${slug}`)}>Sign in</Link> to read and join
+            this question’s chat.
+          </p>
+        )
+      }
     />
   );
 }

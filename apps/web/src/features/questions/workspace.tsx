@@ -45,6 +45,8 @@ export type WorkspaceProps = {
   meta?: React.ReactNode;
   /** A way back, shown even inside a test (contests link to their page). */
   back?: { href: string; label: string };
+  /** The question's chat room (CHAT-1); only on the public question page. */
+  chat?: React.ReactNode;
 };
 
 /** The coding screen: question on the left, editor and result on the right. */
@@ -68,6 +70,7 @@ export function Workspace({
   onSubmitted,
   meta,
   back,
+  chat,
 }: WorkspaceProps) {
   const inTest = attemptId !== undefined;
   const storedLanguage = useStored(loadLanguage, null);
@@ -318,6 +321,7 @@ export function Workspace({
                 ]
               : []),
             { value: 'submissions', label: 'Submissions', content: submissionsTab },
+            ...(chat && !inTest ? [{ value: 'chat', label: 'Chat', content: chat }] : []),
           ]}
         />
       </section>

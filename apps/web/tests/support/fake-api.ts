@@ -2075,9 +2075,207 @@ async function eventRoute(req: IncomingMessage, res: ServerResponse): Promise<bo
   return (fail(res, 404, 'NOT_FOUND', 'Not found.'), true);
 }
 
+type FakeChat = {
+  id: string;
+  room: string;
+  userId: string;
+  author: string;
+  body: string;
+  announcement: boolean;
+  createdAt: string;
+  deleted: boolean;
+};
+/** Chat messages and reports (CHAT-1 to CHAT-4); the access rules themselves are tested in the API. */
+const chatMessages: FakeChat[] = [];
+const chatReports: {
+  id: string;
+  messageId: string;
+  reporter: string;
+  reason: string;
+  open: boolean;
+}[] = [];
+const chatListeners = new Map<string, Set<ServerResponse>>();
+let chatSeq = 0;
+const userById = (id: string) => [...users.values()].find((u) => u.id === id);
+const chatId = () =>
+  `0190${(++chatSeq).toString(16).padStart(4, '0')}-0000-7000-8000-${randomBytes(6).toString('hex')}`;
+const toChat = (m: FakeChat) => ({
+  id: m.id,
+  author: userById(m.userId) ? m.author : null,
+  body: m.body,
+  announcement: m.announcement,
+  createdAt: m.createdAt,
+});
+function chatBroadcast(room: string, event: string, data: unknown, id?: string) {
+  for (const res of chatListeners.get(room) ?? [])
+    res.write(`${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+async function chatRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '', 'http://fake');
+  const path = url.pathname;
+  const adminReports = /^\/api\/v1\/admin\/chat-reports(?:\/([^/]+)\/resolve)?$/.exec(path);
+  if (!path.startsWith('/api/v1/chat/') && !adminReports) return false;
+  const me = sessionUser(req);
+  if (!me) return (fail(res, 401, 'NOT_SIGNED_IN', 'Sign in to continue.'), true);
+
+  if (adminReports) {
+    if (me.role !== 'ADMIN') return (fail(res, 403, 'NOT_ALLOWED', 'Admins only.'), true);
+    if (req.method === 'GET') {
+      const open = chatReports.filter((r) => r.open);
+      const seen = new Set<string>();
+      const reports = open
+        .filter((r) => !seen.has(r.messageId) && seen.add(r.messageId))
+        .map((r) => {
+          const m = chatMessages.find((x) => x.id === r.messageId)!;
+          return {
+            id: r.id,
+            room: m.room,
+            roomTitle: fakeQuestions.find((q) => `question-${q.slug}` === m.room)?.title ?? m.room,
+            message: { ...toChat(m), deleted: m.deleted },
+            reporter: userById(r.reporter)?.username ?? null,
+            reason: r.reason,
+            reports: open.filter((x) => x.messageId === r.messageId).length,
+            createdAt: new Date().toISOString(),
+          };
+        });
+      return (send(res, 200, { reports }), true);
+    }
+    const report = chatReports.find((r) => r.id === adminReports[1] && r.open);
+    if (!report) return (fail(res, 404, 'NOT_FOUND', 'No such open report.'), true);
+    const body = await readBody(req);
+    const m = chatMessages.find((x) => x.id === report.messageId)!;
+    for (const r of chatReports) if (r.messageId === m.id) r.open = false;
+    if (body.deleteMessage === true && !m.deleted) {
+      m.deleted = true;
+      chatBroadcast(m.room, 'deleted', { id: m.id });
+    }
+    const author = userById(m.userId);
+    if (author && typeof body.muteUntil === 'string') author.mutedUntil = body.muteUntil;
+    return (send(res, 204), true);
+  }
+
+  const byId = /^\/api\/v1\/chat\/messages\/([^/]+)(\/report)?$/.exec(path);
+  if (byId) {
+    const m = chatMessages.find((x) => x.id === byId[1] && !x.deleted);
+    if (!m) return (fail(res, 404, 'NOT_FOUND', 'No such message.'), true);
+    if (req.method === 'DELETE') {
+      if (m.userId !== me.id && me.role !== 'ADMIN')
+        return (fail(res, 403, 'NOT_ALLOWED', 'You can delete only your own messages.'), true);
+      m.deleted = true;
+      chatBroadcast(m.room, 'deleted', { id: m.id });
+      return (send(res, 204), true);
+    }
+    if (m.userId === me.id)
+      return (fail(res, 403, 'NOT_ALLOWED', 'You can’t report your own message.'), true);
+    const reason = str((await readBody(req)).reason).trim();
+    if (!chatReports.some((r) => r.messageId === m.id && r.reporter === me.id))
+      chatReports.push({ id: randomUUID(), messageId: m.id, reporter: me.id, reason, open: true });
+    return (send(res, 204), true);
+  }
+
+  const r = /^\/api\/v1\/chat\/((question|contest)-([a-z0-9-]{1,80}))\/(messages|stream)$/.exec(
+    path,
+  );
+  if (!r) return (fail(res, 404, 'NOT_FOUND', 'Not a chat room.'), true);
+  const [, room, kind, slug, action] = r as unknown as [string, string, string, string, string];
+  let title: string;
+  let closedReason: string | null = null;
+  let organizer = false;
+  if (kind === 'question') {
+    const q = fakeQuestions.find((x) => x.slug === slug);
+    if (!q) return (fail(res, 404, 'NOT_FOUND', 'No such room.'), true);
+    title = q.title;
+  } else {
+    const e = fakeEvents.find((x) => x.id.slice(0, 8) === slug && x.status === 'PUBLISHED');
+    if (!e) return (fail(res, 404, 'NOT_FOUND', 'No such room.'), true);
+    organizer = e.workspace.owner === me;
+    if (!organizer && !registeredIn(e).has(me.id))
+      return (
+        fail(res, 403, 'NOT_REGISTERED', 'Register for this contest to join its chat.'),
+        true
+      );
+    title = e.title;
+    const now = Date.now();
+    if (now >= Date.parse(e.startsAt) && now < Date.parse(e.endsAt) && !organizer)
+      closedReason = 'While the contest runs, only announcements from its organizers appear here.';
+  }
+  const visible = () => chatMessages.filter((m) => m.room === room && !m.deleted);
+
+  if (action === 'stream') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+    res.write('retry: 3000\n\n');
+    let set = chatListeners.get(room);
+    if (!set) chatListeners.set(room, (set = new Set()));
+    set.add(res);
+    req.on('close', () => set.delete(res));
+    return true;
+  }
+  if (req.method === 'GET') {
+    const all = visible();
+    const before = url.searchParams.get('before');
+    const end = before ? all.findIndex((m) => m.id === before) : all.length;
+    const items = all.slice(Math.max(0, end - 50), end);
+    return (
+      send(res, 200, {
+        room: {
+          room,
+          kind: kind === 'question' ? 'QUESTION' : 'CONTEST',
+          title,
+          closedReason,
+          canModerate: me.role === 'ADMIN' || organizer,
+          canAnnounce: organizer,
+          me: me.username,
+        },
+        items: items.map(toChat),
+        hasMore: end - items.length > 0,
+      }),
+      true
+    );
+  }
+  if (!me.verified)
+    return (fail(res, 403, 'EMAIL_NOT_VERIFIED', 'Verify your email to do this.'), true);
+  if (me.mutedUntil && Date.parse(me.mutedUntil) > Date.now())
+    return (
+      fail(res, 403, 'MUTED', 'You’re muted in chat.', { fields: { mutedUntil: me.mutedUntil } }),
+      true
+    );
+  const body = await readBody(req);
+  const announcement = body.announcement === true;
+  if (announcement && !organizer)
+    return (fail(res, 403, 'NOT_ALLOWED', 'Only organizers post announcements.'), true);
+  if (closedReason && !organizer) return (fail(res, 403, 'CHAT_CLOSED', closedReason), true);
+  const text = str(body.body).trim();
+  if (!text)
+    return (
+      fail(res, 400, 'VALIDATION_FAILED', 'Check the highlighted fields.', {
+        fields: { body: 'Write something first.' },
+      }),
+      true
+    );
+  const m: FakeChat = {
+    id: chatId(),
+    room,
+    userId: me.id,
+    author: me.username,
+    body: text,
+    announcement,
+    createdAt: new Date().toISOString(),
+    deleted: false,
+  };
+  chatMessages.push(m);
+  chatBroadcast(room, 'message', toChat(m), m.id);
+  return (send(res, 201, toChat(m)), true);
+}
+
 createServer((req, res) => {
   void (async () => {
     const route = `${req.method} ${req.url?.split('?')[0]}`;
+    if (await chatRoute(req, res)) return;
     if (await transferRoute(req, res)) return;
     if (await eventRoute(req, res)) return;
     if (await workspaceRoute(req, res)) return;
