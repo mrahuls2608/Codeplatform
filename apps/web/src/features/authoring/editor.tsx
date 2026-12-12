@@ -138,7 +138,7 @@ function StatusBar({ q, setQ, isAdmin, isAuthor }: Part & { isAdmin: boolean; is
     try {
       const next = await run();
       if (next) setQ(next);
-      toast({ title: done });
+      if (done) toast({ title: done });
       router.refresh();
     } catch (e) {
       setError(errorsOf(e).message);
@@ -237,6 +237,30 @@ function StatusBar({ q, setQ, isAdmin, isAuthor }: Part & { isAdmin: boolean; is
             }}
           >
             Publish
+          </Button>
+        )}
+        {q.canProposeCopy && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                const copy = await api.post('/api/v1/authoring/questions/{id}/propose', undefined, {
+                  params: { id: q.id },
+                });
+                toast({
+                  title:
+                    copy.status === 'SUBMITTED'
+                      ? 'Copy sent for review'
+                      : 'Copy saved to your proposals: finish it there',
+                });
+                router.push(`/my-questions/${copy.id}`);
+                return undefined;
+              }, '')
+            }
+          >
+            Propose a copy for everyone
           </Button>
         )}
         {canPropose && (
