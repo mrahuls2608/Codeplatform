@@ -5,6 +5,14 @@ import { getCurrentUser } from '@/features/auth/current-user';
 import { VerifyBanner } from '@/features/auth/verify-banner';
 import { ThemeSwitcher } from '@/ui/theme-switcher';
 
+const footerLinks = [
+  ['/guides', 'Guides'],
+  ['/support', 'Support'],
+  ['/terms', 'Terms'],
+  ['/privacy', 'Privacy'],
+  ['/refunds', 'Refunds'],
+] as const;
+
 /** Site style: clean and quiet pages for reading and managing. */
 export default async function SiteLayout({ children }: { children: ReactNode }) {
   const me = await getCurrentUser();
@@ -71,6 +79,13 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-4 px-4 py-4 text-small text-muted md:px-6">
           <span>CodePlatform</span>
+          <nav aria-label="Site" className="flex flex-wrap gap-x-4 gap-y-1">
+            {footerLinks.map(([href, label]) => (
+              <Link key={href} href={href} className="text-muted">
+                {label}
+              </Link>
+            ))}
+          </nav>
           <ThemeSwitcher />
         </div>
       </footer>

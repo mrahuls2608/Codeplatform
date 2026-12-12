@@ -3,6 +3,8 @@ import { z } from 'zod';
 const serverEnvSchema = z.object({
   /** Private address of the API, used for server-side calls and the /api proxy. */
   API_INTERNAL_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:4000'),
+  /** Where people write for help; shown on the support page and in the policies. */
+  SUPPORT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.email().optional()),
   /** Shows the /design preview pages in production builds. */
   SHOW_DESIGN_PAGES: z
     .enum(['true', 'false'])

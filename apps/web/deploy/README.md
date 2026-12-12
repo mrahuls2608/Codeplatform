@@ -163,6 +163,15 @@ Questions that already exist are skipped, so running it again is safe. It also q
 
 **10. Backups and alerts.** Make a free bucket (Cloudflare R2 or Oracle Object Storage), add its key and `ALERT_EMAIL` to the API's `.env`, and deploy again. Steps, the alert list and how to restore: [apps/api/deploy/backup/README.md](../../api/deploy/backup/README.md). Then do one practice restore, as the security checklist asks.
 
+### 4e. Support email (optional)
+
+Set `SUPPORT_EMAIL` in `/srv/codeplatform/web/.env`. It appears on `/support`
+and in the terms, privacy and refund policies. Until then those pages point to
+`/support`, which says the address is coming.
+
+> ⚖️ The terms, privacy and refund policies in `apps/web/src/features/legal/documents.ts`
+> are drafts. Have them reviewed before taking real payments (OPEN-7 in `docs/prd.md`).
+
 ## 🩺 Day to day
 
 ```bash

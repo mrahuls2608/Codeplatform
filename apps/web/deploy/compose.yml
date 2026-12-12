@@ -9,6 +9,7 @@ services:
     environment:
       API_INTERNAL_URL: http://api:4000
       SHOW_DESIGN_PAGES: ${SHOW_DESIGN_PAGES:-false}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
     networks: [edge]
 
   caddy:

@@ -16,4 +16,12 @@ describe('loadServerEnv', () => {
   test('names a wrong setting', () => {
     expect(() => loadServerEnv({ API_INTERNAL_URL: 'not a url' })).toThrow(/API_INTERNAL_URL/);
   });
+
+  test('treats an empty support email as not set, and checks a real one', () => {
+    expect(loadServerEnv({ SUPPORT_EMAIL: '' }).SUPPORT_EMAIL).toBeUndefined();
+    expect(loadServerEnv({ SUPPORT_EMAIL: 'help@example.com' }).SUPPORT_EMAIL).toBe(
+      'help@example.com',
+    );
+    expect(() => loadServerEnv({ SUPPORT_EMAIL: 'nope' })).toThrow(/SUPPORT_EMAIL/);
+  });
 });

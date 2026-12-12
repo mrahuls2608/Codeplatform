@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { createApiClient } from '@/lib/api-client';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
@@ -56,6 +57,10 @@ export function SignUpForm({ returnTo }: { returnTo: string }) {
           Create account
         </Button>
       </div>
+      <p className="text-small text-muted">
+        By creating an account you agree to the <Link href="/terms">terms</Link> and the{' '}
+        <Link href="/privacy">privacy policy</Link>.
+      </p>
     </form>
   );
 }

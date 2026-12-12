@@ -79,3 +79,40 @@
     transform: scaleY(1);
   }
 }
+
+/* Policies and guides: Markdown with headings, lists and tables. */
+.document {
+  & h2 {
+    margin-top: 1rem;
+    font-size: var(--text-heading);
+    font-weight: 600;
+  }
+  & ul,
+  & ol {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-left: 1.5rem;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  & th,
+  & td {
+    border-bottom: 1px solid var(--line);
+    padding: 0.5rem 0.75rem 0.5rem 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  & th {
+    color: var(--muted);
+    font-weight: 600;
+  }
+}
