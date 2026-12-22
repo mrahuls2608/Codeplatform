@@ -140,6 +140,9 @@ test.describe('hiring tests (HIRE-2 to HIRE-7)', () => {
     await page.getByRole('checkbox', { name: /agree/ }).check();
     await page.getByRole('button', { name: /Start the test/ }).click();
     await expect(page).toHaveURL(/\/hiring\/attempts\/[0-9a-f-]{36}$/);
+    // The screen says what it is: a hiring test, not a mock test.
+    await expect(page.getByText('Hiring test', { exact: true })).toBeVisible();
+    await expect(page.getByText('Mock test', { exact: true })).toHaveCount(0);
 
     // A paste is recorded as a signal (HIRE-5).
     await page.getByRole('radio', { name: 'O(log n)' }).check();
