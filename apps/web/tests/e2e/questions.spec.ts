@@ -57,6 +57,25 @@ test.describe('the coding screen', () => {
     await expect(page).toHaveURL(/\/signin\?returnTo=%2Fquestions%2Fadd-two-numbers/);
   });
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the editor is dark like the rest of the coding screen, on a ${colorScheme} device`, async ({
+      browser,
+    }) => {
+      const page = await browser.newPage({ colorScheme });
+      await page.goto('/questions/add-two-numbers');
+      const editor = page.locator('.cm-editor');
+      // Code style's surface (#151c23), not the light page's white.
+      await expect(editor).toHaveCSS('background-color', 'rgb(21, 28, 35)');
+      await expect(page.locator('.cm-gutters')).toHaveCSS('background-color', 'rgb(21, 28, 35)');
+      // Keywords use the dark syntax colors, not CodeMirror's light defaults.
+      await expect(editor.getByText('def', { exact: true })).toHaveCSS(
+        'color',
+        'rgb(201, 162, 255)',
+      );
+      await page.close();
+    });
+  }
+
   test('a missing question is not found', async ({ page }) => {
     expect((await page.goto('/questions/no-such-question'))?.status()).toBe(404);
   });
