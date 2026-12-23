@@ -64,9 +64,9 @@ test.describe('the coding screen', () => {
       const page = await browser.newPage({ colorScheme });
       await page.goto('/questions/add-two-numbers');
       const editor = page.locator('.cm-editor');
-      // Code style's surface (#151c23), not the light page's white.
-      await expect(editor).toHaveCSS('background-color', 'rgb(21, 28, 35)');
-      await expect(page.locator('.cm-gutters')).toHaveCSS('background-color', 'rgb(21, 28, 35)');
+      // Code style's deep surface (#1a1112 in Normal), not the light page's paper.
+      await expect(editor).toHaveCSS('background-color', 'rgb(26, 17, 18)');
+      await expect(page.locator('.cm-gutters')).toHaveCSS('background-color', 'rgb(26, 17, 18)');
       // Keywords use the dark syntax colors, not CodeMirror's light defaults.
       await expect(editor.getByText('def', { exact: true })).toHaveCSS(
         'color',

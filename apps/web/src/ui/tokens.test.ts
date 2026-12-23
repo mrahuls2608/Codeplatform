@@ -27,10 +27,20 @@ function parse(source: string): Palette {
 }
 
 const light = parse(block(":root,\n[data-theme='light']"));
-const dark = parse(block("[data-theme='dark'],\n[data-style='code']"));
-const deviceDark = parse(block(":root:not([data-theme='light'])"));
-// Code style gets every dark value, then its own deeper surfaces.
-const code: Palette = { ...dark, ...parse(block("[data-style='code']", { last: true })) };
+const normal = parse(block("[data-theme='normal'],\n[data-style='code']"));
+const deviceDark = parse(block(':root:not([data-theme])'));
+const relax = parse(block("[data-theme='relax'],\n[data-theme='relax'] [data-style='code']"));
+const focus = parse(block("[data-theme='focus'],\n[data-theme='focus'] [data-style='code']"));
+// Code style gets every value of its mode, then that mode's deeper surfaces.
+const codeNormal: Palette = { ...normal, ...parse(block("[data-style='code']", { last: true })) };
+const codeRelax: Palette = {
+  ...relax,
+  ...parse(block("[data-theme='relax'] [data-style='code']", { last: true })),
+};
+const codeFocus: Palette = {
+  ...focus,
+  ...parse(block("[data-theme='focus'] [data-style='code']", { last: true })),
+};
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -57,10 +67,18 @@ function expectContrast(palette: Palette, fg: string, bg: string, minimum: numbe
 const surfaces = ['bg', 'surface', 'sunken'];
 const statuses = ['success', 'warning', 'danger', 'info'];
 
+const modes: [string, Palette][] = [
+  ['Light', light],
+  ['Normal', normal],
+  ['Relax', relax],
+  ['Focus', focus],
+];
+
 const cases: [string, Palette][] = [
-  ['Site light', light],
-  ['Site dark', dark],
-  ['Code', code],
+  ...modes,
+  ['Code in Normal', codeNormal],
+  ['Code in Relax', codeRelax],
+  ['Code in Focus', codeFocus],
 ];
 
 describe.each(cases)('%s contrast', (_name, palette) => {
@@ -83,38 +101,47 @@ describe.each(cases)('%s contrast', (_name, palette) => {
   test.each(statuses)('%s text on its background reaches 4.5:1', (status) => {
     expectContrast(palette, status, `${status}-bg`, 4.5);
   });
+
+  test('the decorative accents are large-type readable (3:1) on bg', () => {
+    expectContrast(palette, 'accent-2', 'bg', 3);
+    expectContrast(palette, 'accent-3', 'bg', 3);
+  });
 });
 
-describe('Arena band contrast', () => {
+describe.each(modes)('%s Arena band contrast', (_name, palette) => {
   test.each([
     ['on-band', 'band'],
     ['on-band-muted', 'band'],
     ['spark', 'band'],
     ['on-spark', 'spark'],
   ])('%s with %s reaches 4.5:1', (fg, bg) => {
-    expectContrast(light, fg, bg, 4.5);
+    expectContrast(palette, fg, bg, 4.5);
   });
 });
 
 describe('token blocks', () => {
-  test('light and dark define the same color tokens', () => {
-    const colorsOnly = (p: Palette) =>
-      Object.keys(p).filter((k) => !k.includes('band') && !k.includes('spark'));
-    expect(Object.keys(dark).sort()).toEqual(colorsOnly(light).sort());
+  test.each(modes)('%s defines the same tokens as Light', (_name, palette) => {
+    expect(Object.keys(palette).sort()).toEqual(Object.keys(light).sort());
   });
 
-  test('the device-dark copy matches the chosen-dark copy exactly', () => {
-    expect(deviceDark).toEqual(dark);
+  test('the device-dark copy matches the chosen Normal copy exactly', () => {
+    expect(deviceDark).toEqual(normal);
   });
 });
 
 describe('Code style', () => {
-  test('uses its own deeper surfaces from the design system', () => {
-    expect(code).toMatchObject({ bg: '#0e1318', surface: '#151c23', sunken: '#1e2730' });
+  test('uses deeper surfaces than the page in every dark mode', () => {
+    for (const [code, page] of [
+      [codeNormal, normal],
+      [codeRelax, relax],
+      [codeFocus, focus],
+    ] as const) {
+      expect(luminance(code.bg!)).toBeLessThan(luminance(page.bg!));
+    }
   });
 
-  test('shares the dark block, so status colors are dark too', () => {
-    expect(block("[data-theme='dark'],\n[data-style='code']")).toContain('color-scheme: dark');
-    expect(code.success).toBe(dark.success);
+  test('is dark by default, so it stays dark in Light', () => {
+    expect(block("[data-theme='normal'],\n[data-style='code']")).toContain('color-scheme: dark');
+    expect(codeNormal.success).toBe(normal.success);
   });
 });

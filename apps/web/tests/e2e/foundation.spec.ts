@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '../support/test';
 
 const pages = [
-  { path: '/', style: 'site' },
+  { path: '/', style: 'landing' },
   { path: '/design', style: 'site' },
   { path: '/design/arena', style: 'arena' },
   { path: '/design/code', style: 'code' },
@@ -10,7 +10,7 @@ const pages = [
 ] as const;
 
 /** Picks a theme the way a person does: by clicking its visible label. */
-async function chooseTheme(page: Page, label: 'Device' | 'Light' | 'Dark') {
+async function chooseTheme(page: Page, label: 'Normal' | 'Relax' | 'Focus' | 'Light') {
   await page.locator('fieldset label', { hasText: label }).click();
   await expect(page.getByRole('radio', { name: label })).toBeChecked();
 }
@@ -50,48 +50,75 @@ test.describe('layouts', () => {
   });
 });
 
-test.describe('themes', () => {
-  test('follows a dark device until the user chooses', async ({ page }) => {
+test.describe('colour modes', () => {
+  test('follows the device until the user chooses: Normal when dark, Light when light', async ({
+    page,
+  }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/design');
     expect(await page.locator('html').getAttribute('data-theme')).toBeNull();
-    expect(await backgroundOf(page, '[data-style="site"]')).toBe('rgb(16, 21, 27)');
+    expect(await backgroundOf(page, '[data-style="site"]')).toBe('rgb(20, 12, 13)');
+    await expect(page.getByRole('radio', { name: 'Normal' })).toBeChecked();
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(await backgroundOf(page, '[data-style="site"]')).toBe('rgb(244, 241, 234)');
+    await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked();
   });
 
-  test('a chosen theme applies at once and survives a reload', async ({ page }) => {
+  test('each mode applies at once and survives a reload', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/design');
-    expect(await backgroundOf(page, '[data-style="site"]')).toBe('rgb(246, 247, 249)');
+    for (const [label, mode, background] of [
+      ['Relax', 'relax', 'rgb(7, 17, 29)'],
+      ['Focus', 'focus', 'rgb(7, 18, 14)'],
+      ['Normal', 'normal', 'rgb(20, 12, 13)'],
+      ['Light', 'light', 'rgb(244, 241, 234)'],
+    ] as const) {
+      await chooseTheme(page, label);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      expect(await backgroundOf(page, '[data-style="site"]')).toBe(background);
+    }
 
-    await chooseTheme(page, 'Dark');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    expect(await backgroundOf(page, '[data-style="site"]')).toBe('rgb(16, 21, 27)');
-
+    await chooseTheme(page, 'Focus');
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
-
-    await chooseTheme(page, 'Device');
-    expect(await page.locator('html').getAttribute('data-theme')).toBeNull();
-    expect(await backgroundOf(page, '[data-style="site"]')).toBe('rgb(246, 247, 249)');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'focus');
+    await expect(page.getByRole('radio', { name: 'Focus' })).toBeChecked();
   });
 
-  test('the theme is set before first paint, from the inline boot script', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('codeplatform-theme', 'dark'));
+  test('the mode is set before first paint, from the inline boot script', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('codeplatform-theme', 'relax'));
     await page.route('**/_next/static/**/*.js', (route) => route.abort());
     await page.goto('/design');
     // No app JavaScript ran, so only the boot script could have set this.
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'relax');
   });
 
-  test('the Code style stays dark when the site is light', async ({ page }) => {
+  test('an older "dark" choice becomes Normal', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('seeded')) {
+        localStorage.setItem('codeplatform-theme', 'dark');
+        sessionStorage.setItem('seeded', '1');
+      }
+    });
+    await page.goto('/design');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'normal');
+    expect(await page.evaluate(() => localStorage.getItem('codeplatform-theme'))).toBe('normal');
+  });
+
+  test('the Code style stays dark when the site is Light', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('codeplatform-theme', 'light'));
     await page.goto('/design/code');
-    expect(await backgroundOf(page, '[data-style="code"]')).toBe('rgb(14, 19, 24)');
+    expect(await backgroundOf(page, '[data-style="code"]')).toBe('rgb(17, 10, 11)');
     const text = await page
       .locator('[data-style="code"]')
       .evaluate((el) => getComputedStyle(el).color);
-    expect(text).toBe('rgb(231, 236, 241)');
+    expect(text).toBe('rgb(251, 241, 234)');
+  });
+
+  test('the Code style follows a chosen dark mode', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('codeplatform-theme', 'relax'));
+    await page.goto('/design/code');
+    expect(await backgroundOf(page, '[data-style="code"]')).toBe('rgb(6, 14, 24)');
   });
 });
 
@@ -116,7 +143,7 @@ test.describe('security', () => {
     expect(scriptNonces.length).toBeGreaterThan(0);
     for (const value of scriptNonces) expect(value).toBe(nonce);
 
-    await chooseTheme(page, 'Dark');
+    await chooseTheme(page, 'Relax');
     expect(violations).toEqual([]);
   });
 

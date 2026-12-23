@@ -2,12 +2,16 @@
  * Design tokens: docs/design-system.md is the source of every value.
  * Components use token names only, never a hex value.
  *
- * Which colors apply:
- *   - :root is light, and follows a dark device until the user chooses;
- *   - [data-theme] on <html> is the user's choice, set before first paint;
- *   - [data-style='code'] is always dark, whatever the theme.
+ * Four colour modes. [data-theme] on <html> is the user's choice, set
+ * before first paint:
+ *   - light:  Light, cream and indigo
+ *   - normal: Normal, warm dark with coral (the dark default)
+ *   - relax:  Relax, deep navy with sky blue
+ *   - focus:  Focus, dark green with emerald
+ * With no choice, the page follows the device: Light, or Normal when dark.
+ * [data-style='code'] is always dark: Normal, or the chosen dark mode.
  *
- * The dark values appear twice (for the device setting and for the explicit
+ * Normal appears twice (for the device setting and for the explicit
  * choice). tokens.test.ts fails if the two copies ever differ.
  */
 
@@ -16,15 +20,19 @@
   color-scheme: light;
 
   /* Site surfaces and text */
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --sunken: #eceff3;
-  --line: #d5dae1;
-  --control: #7a8594;
-  --text: #17202b;
-  --muted: #51606f;
-  --accent: #1b5cb8;
+  --bg: #f4f1ea;
+  --surface: #fffdf8;
+  --sunken: #e9e4da;
+  --line: #d6cfc1;
+  --control: #857c6c;
+  --text: #16161c;
+  --muted: #57555f;
+  --accent: #4f46e5;
   --on-accent: #ffffff;
+
+  /* Decorative accents: large type, glows and charts, never body text */
+  --accent-2: #0e8584;
+  --accent-3: #d94f2c;
 
   /* Status: text / background */
   --success: #17693a;
@@ -36,7 +44,7 @@
   --info: #1b5cb8;
   --info-bg: #e4eefb;
 
-  /* Arena header band: the same in both themes */
+  /* Arena header band */
   --band: #14213a;
   --on-band: #ffffff;
   --on-band-muted: #b9c6dc;
@@ -47,6 +55,8 @@
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --font-heading: var(--font-sans);
+  --font-display: 'Space Grotesk', var(--font-sans);
+  --font-display-mono: 'JetBrains Mono', var(--font-mono);
 
   /* Shape */
   --radius-control: 6px;
@@ -61,20 +71,24 @@
   --control-height: 40px;
 }
 
-[data-theme='dark'],
+[data-theme='normal'],
 [data-style='code'] {
   color-scheme: dark;
 
   /* Site surfaces and text */
-  --bg: #10151b;
-  --surface: #182029;
-  --sunken: #222c37;
-  --line: #33404d;
-  --control: #748496;
-  --text: #e7ecf1;
-  --muted: #a3b0bd;
-  --accent: #8ab8ff;
-  --on-accent: #0d1a2b;
+  --bg: #140c0d;
+  --surface: #1e1415;
+  --sunken: #2a1c1d;
+  --line: #44302e;
+  --control: #9c807a;
+  --text: #fbf1ea;
+  --muted: #c9b1a8;
+  --accent: #ff8a5b;
+  --on-accent: #1a0a06;
+
+  /* Decorative accents: large type, glows and charts, never body text */
+  --accent-2: #ffcf6b;
+  --accent-3: #ff5d8f;
 
   /* Status: text / background */
   --success: #7bd69a;
@@ -85,22 +99,33 @@
   --danger-bg: #43201f;
   --info: #8ab8ff;
   --info-bg: #1b304b;
+
+  /* Arena header band */
+  --band: #2b1512;
+  --on-band: #ffffff;
+  --on-band-muted: #e6c9bf;
+  --spark: #ffd23f;
+  --on-spark: #2b1512;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root:not([data-theme]) {
     color-scheme: dark;
 
     /* Site surfaces and text */
-    --bg: #10151b;
-    --surface: #182029;
-    --sunken: #222c37;
-    --line: #33404d;
-    --control: #748496;
-    --text: #e7ecf1;
-    --muted: #a3b0bd;
-    --accent: #8ab8ff;
-    --on-accent: #0d1a2b;
+    --bg: #140c0d;
+    --surface: #1e1415;
+    --sunken: #2a1c1d;
+    --line: #44302e;
+    --control: #9c807a;
+    --text: #fbf1ea;
+    --muted: #c9b1a8;
+    --accent: #ff8a5b;
+    --on-accent: #1a0a06;
+
+    /* Decorative accents: large type, glows and charts, never body text */
+    --accent-2: #ffcf6b;
+    --accent-3: #ff5d8f;
 
     /* Status: text / background */
     --success: #7bd69a;
@@ -111,15 +136,108 @@
     --danger-bg: #43201f;
     --info: #8ab8ff;
     --info-bg: #1b304b;
+
+    /* Arena header band */
+    --band: #2b1512;
+    --on-band: #ffffff;
+    --on-band-muted: #e6c9bf;
+    --spark: #ffd23f;
+    --on-spark: #2b1512;
   }
 }
 
-/* Code: always dark (above), with its own deeper surfaces. */
+[data-theme='relax'],
+[data-theme='relax'] [data-style='code'] {
+  color-scheme: dark;
+
+  /* Site surfaces and text */
+  --bg: #07111d;
+  --surface: #0e1a2a;
+  --sunken: #16253a;
+  --line: #2a4058;
+  --control: #7a94b0;
+  --text: #eef4fb;
+  --muted: #a9bacd;
+  --accent: #4cc9f0;
+  --on-accent: #04121c;
+
+  /* Decorative accents: large type, glows and charts, never body text */
+  --accent-2: #7ae7c7;
+  --accent-3: #6b85ff;
+
+  /* Status: text / background */
+  --success: #7bd69a;
+  --success-bg: #173425;
+  --warning: #f0bf6a;
+  --warning-bg: #3a2c14;
+  --danger: #ff9e96;
+  --danger-bg: #43201f;
+  --info: #8ab8ff;
+  --info-bg: #1b304b;
+
+  /* Arena header band */
+  --band: #0b2440;
+  --on-band: #ffffff;
+  --on-band-muted: #b4cbe4;
+  --spark: #ffd23f;
+  --on-spark: #0b2440;
+}
+
+[data-theme='focus'],
+[data-theme='focus'] [data-style='code'] {
+  color-scheme: dark;
+
+  /* Site surfaces and text */
+  --bg: #07120e;
+  --surface: #0e1d17;
+  --sunken: #162a21;
+  --line: #28473a;
+  --control: #74a08a;
+  --text: #ecf7f1;
+  --muted: #a6c0b2;
+  --accent: #34d399;
+  --on-accent: #03140c;
+
+  /* Decorative accents: large type, glows and charts, never body text */
+  --accent-2: #a3e635;
+  --accent-3: #2dd4bf;
+
+  /* Status: text / background */
+  --success: #7bd69a;
+  --success-bg: #173425;
+  --warning: #f0bf6a;
+  --warning-bg: #3a2c14;
+  --danger: #ff9e96;
+  --danger-bg: #43201f;
+  --info: #8ab8ff;
+  --info-bg: #1b304b;
+
+  /* Arena header band */
+  --band: #0c2a1f;
+  --on-band: #ffffff;
+  --on-band-muted: #b1d6c2;
+  --spark: #ffd23f;
+  --on-spark: #0c2a1f;
+}
+
+/* Code: always dark (above), with its own deeper surfaces per mode. */
 [data-style='code'] {
-  --bg: #0e1318;
-  --surface: #151c23;
-  --sunken: #1e2730;
+  --bg: #110a0b;
+  --surface: #1a1112;
+  --sunken: #251819;
   --control-height: 32px;
+}
+
+[data-theme='relax'] [data-style='code'] {
+  --bg: #060e18;
+  --surface: #0c1724;
+  --sunken: #142131;
+}
+
+[data-theme='focus'] [data-style='code'] {
+  --bg: #060f0c;
+  --surface: #0c1914;
+  --sunken: #14251d;
 }
 
 [data-style='arena'] {
@@ -136,6 +254,8 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-3: var(--accent-3);
 
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);
@@ -155,6 +275,8 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --font-heading: var(--font-heading);
+  --font-display: var(--font-display);
+  --font-display-mono: var(--font-display-mono);
 
   --radius-control: var(--radius-control);
   --radius-panel: var(--radius-panel);
